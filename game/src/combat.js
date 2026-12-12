@@ -404,7 +404,7 @@ export function cardCost(combat, card) {
  * exhaust/discard uses a stub, so the real run's sequence is untouched.
  */
 export function previewCard(combat, card, target) {
-  const out = { dmg: 0, block: 0, burden: 0, hp: 0, draw: 0, energy: 0, perEnemy: [] };
+  const out = { dmg: 0, block: 0, burden: 0, hp: 0, draw: 0, energy: 0, chain: 0, perEnemy: [] };
   if (!card || card.type === 'curse') return out;
   const enemies = combat.enemies.map((e) => ({ ...e, statuses: { ...e.statuses } }));
   const player = { ...combat.player, statuses: { ...combat.player.statuses }, powers: { ...combat.player.powers } };
@@ -441,6 +441,8 @@ export function previewCard(combat, card, target) {
   out.hp = sim.player.hp - combat.player.hp;
   out.draw = sim.hand.length - (combat.hand.length - 1);
   out.energy = sim.player.energy - combat.player.energy;
+  // the play completes the chain: every third card in a turn refunds 1 Energy
+  out.chain = (combat.chain + 1) % 3 === 0 ? 1 : 0;
   return out;
 }
 

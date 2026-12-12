@@ -609,6 +609,7 @@ function drawCombat(ctx, state) {
     if (first.hp) parts.push(`${first.hp} HP`);
     if (first.draw) parts.push(`+${first.draw} DRAW`);
     if (first.energy) parts.push(`${first.energy > 0 ? '+' : ''}${first.energy} ENERGY`);
+    if (first.chain) parts.push('CHAIN +1 ENERGY');
     const at = handAt[state.selectedCard];
     if (at) text(ctx, `EXACT  ${parts.join('  ·  ')}`, at.x, 450, { size: 9, color: PALETTE.tealBright, align: 'center', font: FONT.mono, maxWidth: 300 });
     combat.enemies.forEach((enemy, index) => {
