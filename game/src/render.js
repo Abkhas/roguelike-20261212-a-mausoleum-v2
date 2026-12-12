@@ -528,6 +528,9 @@ function drawEnemy(ctx, state, enemy, x, y, scale = 1) {
     text(ctx, `${key.slice(0, 3)}${value}`, sx + 12, y + size * 0.8 + 9, { size: 7, color: PALETTE.bone, align: 'center', font: FONT.mono });
     sx += 26;
   }
+  // what Mire and Wither will take at the end of this turn, exactly: Wither by stack, Mire by 1
+  const tick = (enemy.statuses.wither || 0) + (enemy.statuses.mire > 0 ? 1 : 0);
+  if (!enemy.dead && tick > 0) text(ctx, `TICK -${Math.min(tick, enemy.hp)}`, x, y + size * 0.8 + 24, { size: 9, color: PALETTE.bloodBright, align: 'center', font: FONT.mono, weight: '700' });
 }
 
 function drawCombat(ctx, state) {
