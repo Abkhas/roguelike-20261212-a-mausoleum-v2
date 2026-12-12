@@ -441,21 +441,34 @@ export function resolveEvent(run, choiceIndex) {
   const summary = [];
   for (const effect of choice.effects) {
     switch (effect.type) {
-      case 'gold':
+      case 'gold': {
+        // the summary and the ledger count what actually moved, not the nominal value
+        const before = run.gold;
         run.gold = Math.max(0, run.gold + effect.value);
-        if (effect.value >= 0) run.stats.goldEarned += effect.value;
-        else run.stats.goldSpent -= effect.value;
-        summary.push(`${effect.value >= 0 ? '+' : ''}${effect.value} gold`);
+        const delta = run.gold - before;
+        if (delta >= 0) run.stats.goldEarned += delta;
+        else run.stats.goldSpent -= delta;
+        summary.push(`${delta >= 0 ? '+' : ''}${delta} gold`);
         break;
+      }
       case 'hp':
-        if (effect.value > 0) heal(run, effect.value);
-        else { run.hp = Math.max(0, run.hp + effect.value); run.stats.hpLost -= effect.value; }
-        summary.push(`${effect.value >= 0 ? '+' : ''}${effect.value} HP`);
+        if (effect.value > 0) {
+          const before = run.hp;
+          heal(run, effect.value);
+          summary.push(`+${run.hp - before} HP`);
+        } else {
+          const before = run.hp;
+          run.hp = Math.max(0, run.hp + effect.value);
+          run.stats.hpLost += before - run.hp;
+          summary.push(`${run.hp - before} HP`);
+        }
         break;
-      case 'heal':
+      case 'heal': {
+        const before = run.hp;
         heal(run, effect.value);
-        summary.push(`+${effect.value} HP`);
+        summary.push(`+${run.hp - before} HP`);
         break;
+      }
       case 'burden':
         summary.push(`${effect.value >= 0 ? '+' : ''}${effect.value} Burden next combat`);
         run.pendingBurden = (run.pendingBurden || 0) + effect.value;
