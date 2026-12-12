@@ -180,6 +180,11 @@ export function drawCombatHud(ctx, combat, run) {
   text(ctx, `DISCARD ${combat.discardPile.length}`, px, y + 8, { size: 11, color: PALETTE.boneDim, align: 'right', font: FONT.mono });
   text(ctx, `HAND ${combat.hand.length}`, px, y + 24, { size: 11, color: PALETTE.boneDim, align: 'right', font: FONT.mono });
   text(ctx, `EXHAUST ${combat.exhaustPile.length}`, px, y + 40, { size: 11, color: PALETTE.boneDim, align: 'right', font: FONT.mono });
+  // the piles always add up to the deck, and the next reshuffle is counted exactly
+  const total = combat.drawPile.length + combat.discardPile.length + combat.hand.length + combat.exhaustPile.length;
+  const left = Math.max(0, combat.drawPile.length);
+  text(ctx, `= ${total} CARDS`, px, y + 56, { size: 10, color: PALETTE.bone, align: 'right', font: FONT.mono });
+  if (combat.discardPile.length > 0) text(ctx, left > 0 ? `RESHUFFLE IN ${left}` : 'RESHUFFLE NEXT DRAW', px, y + 70, { size: 10, color: left > 0 ? PALETTE.boneDim : PALETTE.tealBright, align: 'right', font: FONT.mono });
   text(ctx, `TURN ${combat.turn}`, px, y - 24, { size: 11, color: PALETTE.gold, align: 'right', font: FONT.mono });
   // the chain: cards played this turn, and exactly when the next payoff lands
   const nextPayoff = Math.ceil((combat.chain + 1) / 3) * 3;
