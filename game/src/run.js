@@ -417,6 +417,20 @@ export function buy(run, kind, index) {
   return true;
 }
 
+/** Buy the shop's card removal: the purse and the ledger move by the price. */
+export function buyRemoval(run, uid) {
+  const shop = run.shop;
+  if (!shop || !shop.removal || shop.removal.sold || run.gold < shop.removal.price) return false;
+  const index = run.deck.findIndex((card) => card.uid === uid);
+  if (index < 0) return false;
+  run.gold -= shop.removal.price;
+  run.stats.goldSpent += shop.removal.price;
+  shop.removal.sold = true;
+  run.removalUsed = true;
+  run.deck.splice(index, 1);
+  return true;
+}
+
 // ---------------------------------------------------------------- rest
 
 export function restAction(run, action) {

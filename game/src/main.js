@@ -3,7 +3,7 @@
 // The loop draws every frame and passes click regions between render and input.
 
 import { FIELD, SCREEN } from './config.js';
-import { createRun, enterNode, finishCombat, takeReward, buy, restAction, resolveEvent, usePotion, checkRunEnd, nextReachable } from './run.js';
+import { createRun, enterNode, finishCombat, takeReward, buy, buyRemoval, restAction, resolveEvent, usePotion, checkRunEnd, nextReachable } from './run.js';
 import { playCard, endPlayerTurn, firstAlive } from './combat.js';
 import { draw } from './render.js';
 import { createInput } from './input.js';
@@ -189,13 +189,7 @@ function onAction(action) {
       const parts = id.split(':');
       if (parts[1] === 'remove') {
         const target = run.deck.find((card) => card.type !== 'curse') || run.deck[0];
-        if (target && run.gold >= run.shop.removal.price && !run.shop.removal.sold) {
-          run.gold -= run.shop.removal.price;
-          run.shop.removal.sold = true;
-          run.removalUsed = true;
-          const index = run.deck.indexOf(target);
-          run.deck.splice(index, 1);
-        }
+        if (target) buyRemoval(run, target.uid);
       } else {
         buy(run, parts[1], Number(parts[2]));
       }
