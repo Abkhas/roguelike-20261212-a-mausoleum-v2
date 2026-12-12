@@ -216,7 +216,8 @@ export function drawIntent(ctx, enemy, combat, x, y) {
     ctx.fill();
   }
   text(ctx, intent.label, x + 10, y - 5, { size: 12, color, align: 'center', weight: '700', font: FONT.mono });
-  text(ctx, intent.detail, x, y + 12, { size: 9, color: PALETTE.bone, align: 'center', font: FONT.mono, maxWidth: w - 10 });
+  const detail = intent.kind === 'attack' && intent.net < intent.total ? `${intent.detail} · → ${intent.net} HP` : intent.detail;
+  text(ctx, detail, x, y + 12, { size: 9, color: PALETTE.bone, align: 'center', font: FONT.mono, maxWidth: w - 10 });
 }
 
 /** The combat log, in the left column under the status panel and the chain, clear of the hand. */

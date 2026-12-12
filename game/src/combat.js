@@ -119,7 +119,21 @@ export function intentOf(enemy, combat) {
     if (combat.player.statuses.vulnerable > 0) dmg = Math.round(dmg * 1.5);
     if (combat.player.statuses.weaken > 0) dmg = Math.max(0, dmg - 2);
     const total = dmg * hits;
-    return { kind: 'attack', label: hits > 1 ? `${dmg}x${hits}=${total}` : `${dmg}`, detail: move.name, total };
+    // the exact HP the hits take after Block and Resolve, in damagePlayer's order
+    let block = combat.player.block;
+    let resolve = combat.player.statuses.resolve || 0;
+    const resolvePower = combat.relics.includes('marble-mantle') ? 2 : 1;
+    let net = 0;
+    for (let i = 0; i < hits; i += 1) {
+      let hit = dmg;
+      const absorbed = Math.min(block, hit);
+      block -= absorbed;
+      hit -= absorbed;
+      const soaked = Math.min(resolve * resolvePower, hit);
+      resolve -= Math.ceil(soaked / resolvePower);
+      net += hit - soaked;
+    }
+    return { kind: 'attack', label: hits > 1 ? `${dmg}x${hits}=${total}` : `${dmg}`, detail: move.name, total, net };
   }
   if (move.intent === 'defend') return { kind: 'defend', label: 'BLOCK', detail: `${move.name} +${move.block || 0}` };
   if (move.intent === 'buff') return { kind: 'buff', label: 'RISE', detail: move.name };
