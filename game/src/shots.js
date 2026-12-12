@@ -87,6 +87,11 @@ export function buildShot(name, seed = 42) {
     run.stats.cardsPlayed = 214;
     run.stats.damageDealt = 1873;
     run.stats.floors = 24;
+    // a ledger that balances: 99 to start, 655 earned, 540 spent, 214 left
+    run.stats.goldEarned = 655;
+    run.stats.goldSpent = 540;
+    run.stats.hpHealed = 96;
+    run.stats.hpLost = 128;
     return { screen: 'victory', run };
   }
   return { screen: 'title', run };

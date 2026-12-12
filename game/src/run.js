@@ -28,11 +28,12 @@ export function createRun(seed) {
     hp: RUN.maxHp,
     maxHp: RUN.maxHp,
     gold: RUN.gold,
+    startGold: RUN.gold,
     deck: RUN.startingDeck.map((id) => makeCard(id, false, nextUid(id))),
     relics: [RUN.startingRelic],
     potions: [],
     ascension: 0,
-    stats: { kills: 0, elites: 0, bosses: 0, cardsPlayed: 0, floors: 0, damageDealt: 0 },
+    stats: { kills: 0, elites: 0, bosses: 0, cardsPlayed: 0, floors: 0, damageDealt: 0, goldEarned: 0, goldSpent: 0, hpHealed: 0, hpLost: 0 },
     pending: [],
     reward: null,
     shop: null,
@@ -94,7 +95,9 @@ export function upgradeCard(run, uid) {
 
 export function heal(run, amount) {
   const bonus = hasRelic(run, 'sanguine-psalter') ? 2 : 0;
+  const before = run.hp;
   run.hp = Math.min(run.maxHp, run.hp + amount + bonus);
+  run.stats.hpHealed += run.hp - before;
 }
 
 export function randomCard(run, filter) {
@@ -173,6 +176,7 @@ export function takeReward(run, reward, choice) {
   if (choice === 'gold' && !reward.taken.gold) {
     reward.taken.gold = true;
     run.gold += reward.gold;
+    run.stats.goldEarned += reward.gold;
   }
   if (choice === 'card' && !reward.taken.card && reward.cards.length) {
     reward.taken.card = true;
@@ -250,7 +254,14 @@ export function startCombat(run, enemyIds, kind) {
   if (hasRelic(run, 'ash-bag')) for (const enemy of combat.enemies) enemy.statuses.mire += 1;
   if (hasRelic(run, 'null-lantern')) for (const enemy of combat.enemies) enemy.statuses.wither += 1;
   if (hasRelic(run, 'weeping-statue')) combat.player.hp = Math.min(combat.player.maxHp, combat.player.hp + 2);
-  if (hasRelic(run, 'marble-mantle')) combat.player.block += 3;
+  if (hasRelic(run, 'marble-mantle')) combat.player.statuses.resolve += 3;
+  if (hasRelic(run, 'nails-of-office')) combat.player.statuses.resolve += 2;
+  if (hasRelic(run, 'widows-candle')) combat.player.block += 5;
+  if (hasRelic(run, 'salt-line')) {
+    combat.player.block += 2;
+    for (const enemy of combat.enemies) enemy.statuses.mire += 1;
+  }
+  if (hasRelic(run, 'iron-vow')) combat.player.statuses.resolve += 3;
   if (hasRelic(run, 'angels-pin')) combat.player.statuses.resolve += 2;
   if (hasRelic(run, 'packed-earth')) combat.player.burden = Math.min(combat.player.burdenCap, combat.player.burden + 1);
   if (hasRelic(run, 'widows-veil')) combat.player.statuses.regen += 1;
@@ -267,8 +278,15 @@ export function startCombat(run, enemyIds, kind) {
     }
   }
   combat.kind = kind;
+  run.combatStartHp = run.hp;
   run.combat = combat;
   startPlayerTurn(combat);
+  // The start-of-combat Block survives the first turn's reset, so those relics keep their promise.
+  if (hasRelic(run, 'iron-thimble')) combat.player.block += 4;
+  if (hasRelic(run, 'pale-mirror')) combat.player.block += 5;
+  if (hasRelic(run, 'the-long-thread')) combat.player.block += 8;
+  if (hasRelic(run, 'widows-candle')) combat.player.block += 5;
+  if (hasRelic(run, 'salt-line')) combat.player.block += 2;
   return combat;
 }
 
@@ -277,14 +295,17 @@ export function finishCombat(run) {
   const combat = run.combat;
   if (!combat) return null;
   run.hp = combat.player.hp;
+  const hpDelta = run.hp - (run.combatStartHp ?? run.hp);
+  if (hpDelta < 0) run.stats.hpLost -= hpDelta;
+  else run.stats.hpHealed += hpDelta;
   run.stats.kills += combat.enemies.filter((enemy) => enemy.dead).length;
   run.stats.cardsPlayed += combat.cardsPlayed;
   run.stats.damageDealt += combat.damageDealt;
   if (combat.kind === 'elite') run.stats.elites += 1;
   if (combat.kind === 'boss') run.stats.bosses += 1;
-  if (combat.goldBonus) run.gold += combat.goldBonus;
+  if (combat.goldBonus) { run.gold += combat.goldBonus; run.stats.goldEarned += combat.goldBonus; }
   if (hasRelic(run, 'grave-candle')) heal(run, 3);
-  if (hasRelic(run, 'bone-dice')) run.gold += 15;
+  if (hasRelic(run, 'bone-dice')) { run.gold += 15; run.stats.goldEarned += 15; }
   if (hasRelic(run, 'hollow-choir-seat')) heal(run, 2);
   const reward = buildRewards(run, combat.kind || 'battle');
   run.reward = reward;
@@ -302,7 +323,7 @@ export function enterNode(run, nodeId) {
   run.floor = node.floor;
   run.stats.floors = Math.max(run.stats.floors, node.floor);
   run.reachable = node.edges.slice();
-  if (hasRelic(run, 'the-undertaker')) run.gold += 4;
+  if (hasRelic(run, 'the-undertaker')) { run.gold += 4; run.stats.goldEarned += 4; }
   node.visited = true;
   run.chamber = null;
   switch (node.type) {
@@ -316,7 +337,7 @@ export function enterNode(run, nodeId) {
       return { screen: 'combat', node };
     case 'shop':
       run.chamber = run.random.pick(chambersByKind('shop'));
-      if (hasRelic(run, 'map-of-graves')) run.gold += 10;
+      if (hasRelic(run, 'map-of-graves')) { run.gold += 10; run.stats.goldEarned += 10; }
       run.shop = buildShop(run);
       return { screen: 'shop', node };
     case 'rest':
@@ -378,6 +399,7 @@ export function buy(run, kind, index) {
   const entry = list ? list[index] : null;
   if (!entry || entry.sold || run.gold < entry.price) return false;
   run.gold -= entry.price;
+  run.stats.goldSpent += entry.price;
   entry.sold = true;
   if (kind === 'card') run.deck.push(entry.card);
   if (kind === 'relic') addRelic(run, entry.relic.id);
@@ -421,11 +443,13 @@ export function resolveEvent(run, choiceIndex) {
     switch (effect.type) {
       case 'gold':
         run.gold = Math.max(0, run.gold + effect.value);
+        if (effect.value >= 0) run.stats.goldEarned += effect.value;
+        else run.stats.goldSpent -= effect.value;
         summary.push(`${effect.value >= 0 ? '+' : ''}${effect.value} gold`);
         break;
       case 'hp':
         if (effect.value > 0) heal(run, effect.value);
-        else run.hp = Math.max(0, run.hp + effect.value);
+        else { run.hp = Math.max(0, run.hp + effect.value); run.stats.hpLost -= effect.value; }
         summary.push(`${effect.value >= 0 ? '+' : ''}${effect.value} HP`);
         break;
       case 'heal':

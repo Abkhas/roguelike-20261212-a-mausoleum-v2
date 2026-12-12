@@ -71,6 +71,14 @@ export const RELICS = [
   { id: 'the-undertaker', name: 'The Undertaker', rarity: 'rare', text: 'Gain 4 gold each floor you climb.', flavor: 'Paid per stair.' },
   { id: 'the-weight-bearer', name: 'The Weight Bearer', rarity: 'boss', text: 'Gain 1 extra Energy every turn. Your Burden caps at 16.', flavor: 'It was carried before you. It will be carried after.' },
   { id: 'the-empty-throne', name: 'The Empty Throne', rarity: 'boss', text: 'Gain 2 Energy on the first turn of every combat. Draw 2 extra cards on the first turn.', flavor: 'Someone should sit. No one does.' },
+  { id: 'nails-of-office', name: 'Nails of Office', rarity: 'common', text: 'Start each combat with 2 Resolve.', flavor: 'Four of them, none holding anything up.' },
+  { id: 'widows-candle', name: "Widow's Candle", rarity: 'common', text: 'Gain 5 Block at the start of combat.', flavor: 'Kept lit for someone who is not coming back.' },
+  { id: 'moth-wing', name: 'Moth Wing', rarity: 'common', text: 'The first card you play each combat costs 0.', flavor: 'Powder on everything you touch, after.' },
+  { id: 'salt-line', name: 'Salt Line', rarity: 'common', text: 'Start each combat with 2 Block and 1 Mire on all enemies.', flavor: 'Something crossed it, but slowly.' },
+  { id: 'the-hollow-bell', name: 'The Hollow Bell', rarity: 'uncommon', text: 'When an enemy dies, gain 1 Resolve.', flavor: 'It has no tongue. It rings anyway.' },
+  { id: 'iron-vow', name: 'Iron Vow', rarity: 'uncommon', text: 'At the start of each combat, gain 3 Resolve.', flavor: 'Sworn once, regretted forever, kept anyway.' },
+  { id: 'bone-flute', name: 'Bone Flute', rarity: 'uncommon', text: 'Draw 1 extra card each turn.', flavor: 'The tune is mostly wind and mostly you.' },
+  { id: 'grave-mirror', name: 'Grave Mirror', rarity: 'uncommon', text: 'The first time you drop below half HP, gain 8 Block.', flavor: 'You look worse than you did.' },
 ];
 
 export const RELIC_BY_ID = new Map(RELICS.map((relic) => [relic.id, relic]));

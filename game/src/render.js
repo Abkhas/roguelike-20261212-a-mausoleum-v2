@@ -778,7 +778,12 @@ function drawVictory(ctx, state) {
   text(ctx, `SEED ${run.seed}   ·   FLOOR ${Math.max(1, run.floor)}/${MAP.floors}   ·   GOLD ${run.gold}`, cx, 324, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   text(ctx, `KILLS ${run.stats.kills}   ·   ELITES ${run.stats.elites}   ·   BOSSES ${run.stats.bosses}   ·   CARDS ${run.stats.cardsPlayed}`, cx, 346, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   text(ctx, `DAMAGE ${run.stats.damageDealt}   ·   DECK ${run.deck.length}   ·   RELICS ${run.relics.length}`, cx, 368, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
-  button(ctx, state, 'again', 'DESCEND AGAIN', cx - 140, 420, 280, 50, { color: PALETTE.gold });
+  // the ledger balances: what you took in, what you spent, what is left
+  const startGold = run.startGold ?? 0;
+  const balances = startGold + run.stats.goldEarned - run.stats.goldSpent === run.gold;
+  text(ctx, `GOLD ${startGold} + ${run.stats.goldEarned} EARNED - ${run.stats.goldSpent} SPENT = ${run.gold}${balances ? '  BALANCED' : ''}`, cx, 392, { size: 11, color: PALETTE.goldBright, align: 'center', font: FONT.mono });
+  text(ctx, `HP ${run.stats.hpHealed} HEALED  ·  ${run.stats.hpLost} LOST  ·  ${run.hp}/${run.maxHp} LEFT`, cx, 408, { size: 11, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  button(ctx, state, 'again', 'DESCEND AGAIN', cx - 140, 436, 280, 50, { color: PALETTE.gold });
   button(ctx, state, 'title', 'TITLE', cx - 70, 486, 140, 40, { color: PALETTE.boneDim });
 }
 

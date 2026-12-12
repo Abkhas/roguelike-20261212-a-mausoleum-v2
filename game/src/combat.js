@@ -144,6 +144,7 @@ function damageEnemy(combat, enemy, amount, source) {
     }
     if (combat.relics.includes('widows-coin')) combat.goldBonus = (combat.goldBonus || 0) + 5;
     if (combat.relics.includes('reaper-ring')) combat.player.statuses.resolve += 1;
+    if (combat.relics.includes('the-hollow-bell')) combat.player.statuses.resolve += 1;
   }
   return actual;
 }
@@ -155,10 +156,11 @@ function damagePlayer(combat, amount, source) {
   const blocked = Math.min(combat.player.block, dmg);
   combat.player.block -= blocked;
   dmg -= blocked;
-  // Resolve soaks what Block could not, and is spent doing it.
-  const soaked = Math.min(combat.player.statuses.resolve || 0, dmg);
+  // Resolve soaks what Block could not, and is spent doing it. The Marble Mantle doubles it.
+  const resolvePower = combat.relics.includes('marble-mantle') ? 2 : 1;
+  const soaked = Math.min((combat.player.statuses.resolve || 0) * resolvePower, dmg);
   if (soaked > 0) {
-    combat.player.statuses.resolve -= soaked;
+    combat.player.statuses.resolve -= Math.ceil(soaked / resolvePower);
     dmg -= soaked;
     combat.events.push({ type: 'resolve', amount: soaked });
   }
@@ -166,6 +168,10 @@ function damagePlayer(combat, amount, source) {
   combat.player.hp -= actual;
   combat.events.push({ type: 'damage', target: 'player', amount: actual, blocked, source });
   if (actual > 0 && combat.relics.includes('blood-ledger')) combat.player.block += 2;
+  if (actual > 0 && combat.relics.includes('grave-mirror') && !combat.mirrorUsed && combat.player.hp <= combat.player.maxHp / 2) {
+    combat.mirrorUsed = true;
+    combat.player.block += 8;
+  }
   if (actual > 0 && combat.relics.includes('wedding-band') && !combat.bandUsed) {
     combat.bandUsed = true;
     combat.player.statuses.resolve += 2;
@@ -371,7 +377,8 @@ export function playCard(combat, index, target) {
   if (combat.over) return false;
   const card = combat.hand[index];
   if (!card) return false;
-  const cost = Math.max(0, card.cost - (combat.relics.includes('votive-wick') && !combat.firstCardPlayed ? 1 : 0));
+  const cheapFirst = (combat.relics.includes('votive-wick') || combat.relics.includes('moth-wing')) && !combat.firstCardPlayed;
+  const cost = combat.relics.includes('moth-wing') && !combat.firstCardPlayed ? 0 : Math.max(0, card.cost - (cheapFirst ? 1 : 0));
   if (cost > combat.player.energy) return false;
   if (card.type === 'curse') return false;
   combat.player.energy -= cost;
@@ -417,6 +424,7 @@ export function startPlayerTurn(combat) {
     if (combat.relics.includes('the-empty-throne')) draw += 2;
   }
   if (combat.relics.includes('cracked-hourglass') && combat.turn % 5 === 0) draw += 1;
+  if (combat.relics.includes('bone-flute')) draw += 1;
   drawCards(combat, draw);
   if (combat.player.powers.mireAura) {
     for (const enemy of aliveEnemies(combat)) enemy.statuses.mire += combat.player.powers.mireAura;
