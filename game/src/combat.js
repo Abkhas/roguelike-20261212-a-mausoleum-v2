@@ -25,6 +25,8 @@ export function createCombat({ deck, enemyIds, relics = [], random, maxHp, hp, b
       maxEnergy: COMBAT.energy,
       turnEnergy: COMBAT.energy,
       energyGained: 0,
+      crushPenalty: 0,
+      pendingCrush: 0,
       statuses: { resolve: 0, ballast: 0, regen: 0, thorns: 0, ...playerStatuses },
       powers: { extraEnergy: 0, extraDraw: 0, mireAura: 0 },
     },
@@ -477,6 +479,10 @@ export function startPlayerTurn(combat) {
   if (combat.relics.includes('moon-coin') && combat.turn % 3 === 0) energy += 1;
   if (combat.relics.includes('chorus-of-jaws') && combat.turn % 4 === 0) energy += 1;
   if (combat.relics.includes('ashen-crown') && combat.player.burden >= COMBAT.crushAt) energy += 1;
+  // a crush last turn is charged against this turn's grant, and shown in the orb
+  combat.player.crushPenalty = combat.player.pendingCrush || 0;
+  combat.player.pendingCrush = 0;
+  energy = Math.max(0, energy - combat.player.crushPenalty);
   combat.player.energy = energy;
   combat.player.turnEnergy = energy;
   combat.player.energyGained = 0;
@@ -570,7 +576,8 @@ export function endPlayerTurn(combat) {
       return;
     }
     if (combat.player.burden >= COMBAT.crushAt) {
-      combat.player.energy = Math.max(0, combat.player.energy - COMBAT.crushEnergyLoss);
+      // energy is reset by the next turn, so the loss is charged to that grant instead
+      combat.player.pendingCrush = COMBAT.crushEnergyLoss;
       damagePlayer(combat, COMBAT.crushDamage, null);
       combat.events.push({ type: 'crush' });
       if (combat.over) return;

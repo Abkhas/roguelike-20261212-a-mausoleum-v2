@@ -161,7 +161,8 @@ export function drawCombatHud(ctx, combat, run) {
   // the exact crush line, marked on the gauge and spelled out under it
   ctx.fillStyle = PALETTE.bloodBright;
   ctx.fillRect(x + 96 + COMBAT.crushAt * segW - 2, y - 5, 1.5, 20);
-  text(ctx, p.burden >= COMBAT.crushAt ? `CRUSH AT ${COMBAT.crushAt} · -${COMBAT.crushEnergyLoss} ENERGY -${COMBAT.crushDamage} HP` : `CRUSH AT ${COMBAT.crushAt}`, x + 96, y + 22, { size: 9, color: p.burden >= COMBAT.crushAt ? PALETTE.bloodBright : PALETTE.boneDim, font: FONT.mono, weight: '700' });
+  const crushCost = p.crushPenalty > 0 ? `THIS TURN -${p.crushPenalty} ENERGY` : `-${COMBAT.crushEnergyLoss} ENERGY -${COMBAT.crushDamage} HP`;
+  text(ctx, p.burden >= COMBAT.crushAt || p.crushPenalty > 0 ? `CRUSH AT ${COMBAT.crushAt} · ${crushCost}` : `CRUSH AT ${COMBAT.crushAt}`, x + 96, y + 22, { size: 9, color: p.burden >= COMBAT.crushAt || p.crushPenalty > 0 ? PALETTE.bloodBright : PALETTE.boneDim, font: FONT.mono, weight: '700' });
 
   // Statuses
   const STATUS_NAMES = { resolve: 'RESOLVE', ballast: 'BALLAST', regen: 'REGEN', thorns: 'THORNS', vulnerable: 'VULN', weak: 'WEAK', frail: 'FRAIL' };
