@@ -6,6 +6,7 @@ import { FIELD, PALETTE, FONT, ORDER_COLORS, ORDER_NAMES, ROOM, MAP, TITLE, SUBT
 import { RELIC_BY_ID } from './relics.js';
 import { CARD_BY_ID } from './cards.js';
 import { ENEMY_BY_ID } from './enemies.js';
+import { CHAMBERS } from './chambers.js';
 import { drawTopBar, drawCombatHud, drawIntent, drawLog, drawDescentRibbon, drawRelicTray } from './hud.js';
 import { intentOf } from './combat.js';
 
@@ -197,7 +198,8 @@ function drawMap(ctx, state) {
     const reachable = run.reachable.includes(node.id);
     const here = run.currentNodeId === node.id;
     const visited = node.visited;
-    const r = node.type === 'boss' ? 17 : node.type === 'elite' ? 12 : 9;
+    const scry = run.relics.includes('astronomers-eye') && node.floor === run.floor + 1;
+    const r = (node.type === 'boss' ? 17 : node.type === 'elite' ? 12 : 9) + (scry ? 2 : 0);
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = visited ? '#2a2434' : reachable ? info.color : '#1d1926';
@@ -237,6 +239,9 @@ function drawMap(ctx, state) {
       ctx.lineTo(x - 4, y + 3);
       ctx.closePath();
       ctx.fill();
+    }
+    if (scry) {
+      text(ctx, ROOM[node.type].short, x, y - r - 5, { size: 8, color: PALETTE.violetBright, align: 'center', font: FONT.mono, weight: '700' });
     }
     if (reachable) {
       const hovered = state.hover && state.hover.id === 'node' && state.hover.nodeId === node.id;
@@ -718,7 +723,7 @@ function drawCodex(ctx, state) {
   background(ctx, state.time);
   drawTopBar(ctx, run, 'codex');
   text(ctx, 'CODEX', 60, 96, { size: 28, color: PALETTE.gold, font: FONT.display, weight: '700' });
-  text(ctx, '248 entries', 60, 114, { size: 11, color: PALETTE.boneDim, font: FONT.mono });
+  text(ctx, `${CARD_BY_ID.size + RELIC_BY_ID.size + ENEMY_BY_ID.size + state.chambers.length} entries`, 60, 114, { size: 11, color: PALETTE.boneDim, font: FONT.mono });
   const tabs = ['cards', 'relics', 'enemies', 'chambers'];
   tabs.forEach((name, index) => {
     const x = 200 + index * 130;
@@ -804,7 +809,8 @@ function drawHelp(ctx, state) {
     ['INTENTS', 'Enemy intent chips show what each enemy will do next: attack numbers, block, buffs, hexes.'],
     ['REWARDS', 'Win fights for gold, cards, relics and potions. Elites and the boss give more.'],
     ['REST', 'Rest sites mend, upgrade or remove a card. Shops sell cards, relics, potions and removal.'],
-    ['CODEX', '248 entries: 144 cards, 40 relics, 40 enemies, 24 chambers.'],
+    ['CODEX', `${CARD_BY_ID.size} cards, ${RELIC_BY_ID.size} relics, ${ENEMY_BY_ID.size} enemies, ${CHAMBERS.length} chambers.`],
+    ['RESOLVE', 'Resolve soaks damage that Block did not stop, and is spent doing it. Many relics and rites grant it.'],
   ];
   let y = 180;
   for (const [head, body] of lines) {

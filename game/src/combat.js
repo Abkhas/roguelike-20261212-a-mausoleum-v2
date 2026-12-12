@@ -142,6 +142,8 @@ function damageEnemy(combat, enemy, amount, source) {
     if (combat.relics.includes('charnel-bell')) {
       combat.player.hp = Math.min(combat.player.maxHp, combat.player.hp + 3);
     }
+    if (combat.relics.includes('widows-coin')) combat.goldBonus = (combat.goldBonus || 0) + 5;
+    if (combat.relics.includes('reaper-ring')) combat.player.statuses.resolve += 1;
   }
   return actual;
 }
@@ -152,9 +154,22 @@ function damagePlayer(combat, amount, source) {
   if (combat.player.statuses.weaken > 0) dmg = Math.max(0, dmg - 2);
   const blocked = Math.min(combat.player.block, dmg);
   combat.player.block -= blocked;
-  const actual = dmg - blocked;
+  dmg -= blocked;
+  // Resolve soaks what Block could not, and is spent doing it.
+  const soaked = Math.min(combat.player.statuses.resolve || 0, dmg);
+  if (soaked > 0) {
+    combat.player.statuses.resolve -= soaked;
+    dmg -= soaked;
+    combat.events.push({ type: 'resolve', amount: soaked });
+  }
+  const actual = dmg;
   combat.player.hp -= actual;
   combat.events.push({ type: 'damage', target: 'player', amount: actual, blocked, source });
+  if (actual > 0 && combat.relics.includes('blood-ledger')) combat.player.block += 2;
+  if (actual > 0 && combat.relics.includes('wedding-band') && !combat.bandUsed) {
+    combat.bandUsed = true;
+    combat.player.statuses.resolve += 2;
+  }
   const thorns = combat.player.statuses.thorns || 0;
   if (thorns > 0 && source && !source.dead && actual > 0) {
     source.hp -= thorns;
@@ -218,6 +233,31 @@ export function runEffects(combat, effects, target) {
         combat.events.push({ type: 'block', amount: gain });
         break;
       }
+      case 'dmgPerStatus': {
+        const enemy = target && !target.dead ? target : firstAlive(combat);
+        if (enemy) damageEnemy(combat, enemy, (enemy.statuses[effect[1]] || 0) * effect[2], 'card');
+        break;
+      }
+      case 'shedDmg': {
+        const before = combat.player.burden;
+        applyBurden(combat, -effect[1]);
+        const shed = before - combat.player.burden;
+        const enemy = target && !target.dead ? target : firstAlive(combat);
+        if (enemy && shed > 0) damageEnemy(combat, enemy, shed * effect[2], 'card');
+        if (shed > 0 && combat.relics.includes('pillar-stump')) combat.goldBonus = (combat.goldBonus || 0) + shed * 2;
+        break;
+      }
+      case 'healPerShed': {
+        const before = combat.player.burden;
+        applyBurden(combat, -effect[1]);
+        const shed = before - combat.player.burden;
+        if (shed > 0) {
+          const amount = shed * effect[2] + (combat.relics.includes('sanguine-psalter') ? 2 : 0);
+          combat.player.hp = Math.min(combat.player.maxHp, combat.player.hp + amount);
+          combat.events.push({ type: 'heal', amount });
+        }
+        break;
+      }
       case 'blockPerBurden': {
         const gain = combat.player.burden * effect[1];
         combat.player.block += gain;
@@ -244,6 +284,7 @@ export function runEffects(combat, effects, target) {
         applyBurden(combat, -effect[1]);
         const shed = before - combat.player.burden;
         if (shed > 0 && combat.relics.includes('pillar-stump')) combat.goldBonus = (combat.goldBonus || 0) + shed * 2;
+        if (shed > 0 && combat.relics.includes('silent-bell')) combat.player.block += 4;
         break;
       }
       case 'heal': {
@@ -291,7 +332,14 @@ export function runEffects(combat, effects, target) {
       }
       case 'if': {
         const check = effect[1];
-        const passes = check === 'burdenAtLeast' ? combat.player.burden >= effect[2] : false;
+        const enemy = target && !target.dead ? target : firstAlive(combat);
+        let passes = false;
+        if (check === 'burdenAtLeast') passes = combat.player.burden >= effect[2];
+        else if (check === 'hpBelowHalf') passes = combat.player.hp <= combat.player.maxHp / 2;
+        else if (check === 'enemyBelowHalf') passes = !!enemy && enemy.hp <= enemy.maxHp / 2;
+        else if (check === 'handAtLeast') passes = combat.hand.length >= effect[2];
+        else if (check === 'turnAtLeast') passes = combat.turn >= effect[2];
+        else if (check === 'mireAtLeast') passes = !!enemy && enemy.statuses.mire >= effect[2];
         if (passes) runEffects(combat, effect[3], target);
         break;
       }
@@ -359,6 +407,8 @@ export function startPlayerTurn(combat) {
   }
   if (combat.relics.includes('the-hearse') && combat.turn > 1) energy += 1;
   if (combat.relics.includes('moon-coin') && combat.turn % 3 === 0) energy += 1;
+  if (combat.relics.includes('chorus-of-jaws') && combat.turn % 4 === 0) energy += 1;
+  if (combat.relics.includes('ashen-crown') && combat.player.burden >= COMBAT.crushAt) energy += 1;
   combat.player.energy = energy;
   let draw = COMBAT.drawPerTurn + (combat.player.powers.extraDraw || 0);
   if (combat.turn === 1) {
@@ -366,6 +416,7 @@ export function startPlayerTurn(combat) {
     if (combat.relics.includes('gravedigger-gloves')) draw += 1;
     if (combat.relics.includes('the-empty-throne')) draw += 2;
   }
+  if (combat.relics.includes('cracked-hourglass') && combat.turn % 5 === 0) draw += 1;
   drawCards(combat, draw);
   if (combat.player.powers.mireAura) {
     for (const enemy of aliveEnemies(combat)) enemy.statuses.mire += combat.player.powers.mireAura;
@@ -374,6 +425,11 @@ export function startPlayerTurn(combat) {
     combat.player.hp = Math.min(combat.player.maxHp, combat.player.hp + combat.player.statuses.regen);
     combat.player.statuses.regen -= 1;
   }
+  if (combat.relics.includes('moth-cloak')) combat.player.block += 2;
+  if (combat.relics.includes('bone-pendulum')) combat.player.statuses.resolve += 1;
+  if (combat.relics.includes('burning-glass') && combat.turn % 3 === 0) combat.player.statuses.resolve += 1;
+  if (combat.relics.includes('saint-of-salt')) combat.player.statuses.regen += 1;
+  if (combat.relics.includes('grave-conductor')) for (const enemy of aliveEnemies(combat)) enemy.statuses.mire += 1;
   for (const enemy of combat.enemies) {
     if (!enemy.dead) enemy.move = chooseMove(enemy);
   }
@@ -384,11 +440,12 @@ export function endPlayerTurn(combat) {
   if (combat.over) return;
   combat.discardPile.push(...combat.hand);
   combat.hand = [];
+  const sealed = combat.relics.includes('grave-wax-seal');
   for (const card of combat.discardPile.slice()) {
     if (card.order === 'curse') {
       if (card.id === 'curse-leaden-soul') applyBurden(combat, 1);
       if (card.id === 'curse-grave-debt') applyBurden(combat, 2);
-      if (card.id === 'curse-tomb-dust') {
+      if (card.id === 'curse-tomb-dust' && !sealed) {
         combat.player.hp -= 1;
         if (combat.player.hp <= 0) {
           combat.player.hp = 0;

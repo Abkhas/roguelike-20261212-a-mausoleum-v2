@@ -338,6 +338,46 @@ export const ENEMIES = [
       B('Approach', { strength: 4 }),
     ],
   },
+  {
+    id: 'the-charnel-priest', name: 'The Charnel Priest', tier: 'normal', hp: [26, 30], sigil: 'candle', hue: '#d8a84f',
+    moves: [
+      X('Blessing', { burden: 2 }),
+      A('Censer', 7),
+      D('Vestment', 8),
+    ],
+  },
+  {
+    id: 'moth-saint', name: 'Moth Saint', tier: 'normal', hp: [19, 23], sigil: 'moth', hue: '#a99f8b',
+    moves: [
+      A('Wing Beat', 3, { hits: 3 }),
+      X('Dust Chant', { weaken: 1, burden: 1 }),
+    ],
+  },
+  {
+    id: 'the-bell-ringer', name: 'The Bell Ringer', tier: 'normal', hp: [24, 28], sigil: 'bell', hue: '#4f9e9a',
+    moves: [
+      B('Toll', { strength: 2 }),
+      A('Clapper', 9),
+      X('Peal', { frail: 2 }),
+    ],
+  },
+  {
+    id: 'sable-widow', name: 'Sable Widow', tier: 'normal', hp: [21, 25], sigil: 'spider', hue: '#7a5ea8',
+    moves: [
+      A('Bite', 6),
+      X('Weave', { vulnerable: 2 }),
+      A('Wrap', 4, { hits: 2 }),
+    ],
+  },
+  {
+    id: 'the-plummet', name: 'The Plummet', tier: 'elite', hp: [88, 96], sigil: 'scales', hue: '#b395e0',
+    moves: [
+      A('Fall', 12),
+      X('Drag', { burden: 4 }),
+      A('Impact', 7, { hits: 3 }),
+      D('Terminal Velocity', 14, { buff: { strength: 2 } }),
+    ],
+  },
 
   // ------------------------------------------------------------------ the boss
   {

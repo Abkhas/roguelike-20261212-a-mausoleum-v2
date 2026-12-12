@@ -158,12 +158,13 @@ export function drawCombatHud(ctx, combat, run) {
   if (p.burden >= COMBAT.crushAt) text(ctx, 'CRUSH', x + 96, y + 22, { size: 9, color: PALETTE.bloodBright, font: FONT.mono, weight: '700' });
 
   // Statuses
+  const STATUS_NAMES = { resolve: 'RESOLVE', ballast: 'BALLAST', regen: 'REGEN', thorns: 'THORNS', vulnerable: 'VULN', weak: 'WEAK', frail: 'FRAIL' };
   const statuses = Object.entries(p.statuses).filter(([, value]) => value > 0);
   let sx = x;
   for (const [key, value] of statuses) {
-    pill(ctx, sx, y + 26, 54, 14, PALETTE.stoneLight);
-    text(ctx, `${key.slice(0, 5)} ${value}`, sx + 27, y + 36, { size: 9, color: PALETTE.bone, align: 'center', font: FONT.mono });
-    sx += 58;
+    pill(ctx, sx, y + 26, 62, 14, key === 'resolve' ? 'rgba(79,158,154,0.35)' : PALETTE.stoneLight);
+    text(ctx, `${STATUS_NAMES[key] || key.toUpperCase()} ${value}`, sx + 31, y + 36, { size: 8, color: key === 'resolve' ? PALETTE.teal : PALETTE.bone, align: 'center', font: FONT.mono });
+    sx += 66;
   }
 
   // Right: piles

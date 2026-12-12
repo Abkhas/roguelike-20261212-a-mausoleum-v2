@@ -66,6 +66,10 @@ export function addRelic(run, id) {
     run.maxHp += 12;
     run.hp += 12;
   }
+  if (relic && relic.id === 'tallow-heart') {
+    run.maxHp += 6;
+    run.hp += 6;
+  }
   return relic;
 }
 
@@ -174,6 +178,7 @@ export function takeReward(run, reward, choice) {
     reward.taken.card = true;
     run.deck.push(reward.cards[0]);
     reward.cards = [];
+    if (hasRelic(run, 'saint-of-lost-things')) heal(run, 3);
   }
   if (choice === 'relic' && !reward.taken.relic && reward.relics.length) {
     reward.taken.relic = true;
@@ -189,6 +194,7 @@ export function takeReward(run, reward, choice) {
     reward.taken.card = true;
     run.deck.push(choice.card);
     reward.cards = [];
+    if (hasRelic(run, 'saint-of-lost-things')) heal(run, 3);
   }
   if (typeof choice === 'object' && choice.curse) {
     run.deck.push(makeCard(choice.curse, false, nextUid(choice.curse)));
@@ -225,6 +231,11 @@ export function startCombat(run, enemyIds, kind) {
     burdenCap,
     playerStatuses,
   });
+  // Burden promised by a chamber event lands on the next combat.
+  if (run.pendingBurden) {
+    combat.player.burden = Math.max(0, Math.min(combat.player.burdenCap, combat.player.burden + run.pendingBurden));
+    run.pendingBurden = 0;
+  }
   // Relics that act at the start of combat.
   if (hasRelic(run, 'plumb-bob')) combat.player.burden = Math.max(0, combat.player.burden - 2);
   if (hasRelic(run, 'the-great-plumb')) combat.player.burden = Math.max(0, combat.player.burden - 4);
@@ -239,6 +250,14 @@ export function startCombat(run, enemyIds, kind) {
   if (hasRelic(run, 'ash-bag')) for (const enemy of combat.enemies) enemy.statuses.mire += 1;
   if (hasRelic(run, 'null-lantern')) for (const enemy of combat.enemies) enemy.statuses.wither += 1;
   if (hasRelic(run, 'weeping-statue')) combat.player.hp = Math.min(combat.player.maxHp, combat.player.hp + 2);
+  if (hasRelic(run, 'marble-mantle')) combat.player.block += 3;
+  if (hasRelic(run, 'angels-pin')) combat.player.statuses.resolve += 2;
+  if (hasRelic(run, 'packed-earth')) combat.player.burden = Math.min(combat.player.burdenCap, combat.player.burden + 1);
+  if (hasRelic(run, 'widows-veil')) combat.player.statuses.regen += 1;
+  if (hasRelic(run, 'cinder-goblet')) combat.player.powers.mireAura += 1;
+  if (hasRelic(run, 'stone-mask')) for (const enemy of combat.enemies) enemy.statuses.exposed += 1;
+  if (hasRelic(run, 'grave-iron')) combat.player.statuses.thorns += 2;
+  if (hasRelic(run, 'ossuary-hymn')) for (const enemy of combat.enemies) enemy.statuses.weak += 1;
   if (hasRelic(run, 'starfall-shard')) {
     for (const enemy of combat.enemies) {
       // the shard never kills: it deals at most 6, and never takes an enemy below 1
@@ -266,6 +285,7 @@ export function finishCombat(run) {
   if (combat.goldBonus) run.gold += combat.goldBonus;
   if (hasRelic(run, 'grave-candle')) heal(run, 3);
   if (hasRelic(run, 'bone-dice')) run.gold += 15;
+  if (hasRelic(run, 'hollow-choir-seat')) heal(run, 2);
   const reward = buildRewards(run, combat.kind || 'battle');
   run.reward = reward;
   run.combat = null;
@@ -282,6 +302,7 @@ export function enterNode(run, nodeId) {
   run.floor = node.floor;
   run.stats.floors = Math.max(run.stats.floors, node.floor);
   run.reachable = node.edges.slice();
+  if (hasRelic(run, 'the-undertaker')) run.gold += 4;
   node.visited = true;
   run.chamber = null;
   switch (node.type) {
@@ -295,10 +316,12 @@ export function enterNode(run, nodeId) {
       return { screen: 'combat', node };
     case 'shop':
       run.chamber = run.random.pick(chambersByKind('shop'));
+      if (hasRelic(run, 'map-of-graves')) run.gold += 10;
       run.shop = buildShop(run);
       return { screen: 'shop', node };
     case 'rest':
       run.chamber = run.random.pick(chambersByKind('rest'));
+      if (hasRelic(run, 'last-rites')) heal(run, 5);
       run.rest = { used: false, options: ['heal', 'upgrade', 'remove'] };
       return { screen: 'rest', node };
     case 'event':
@@ -321,7 +344,7 @@ export function nextReachable(run) {
 const POTION_PRICES = { tonic: 45, salve: 55, oil: 65 };
 
 export function buildShop(run) {
-  const discount = hasRelic(run, 'sallow-coin') ? 0.85 : 1;
+  const discount = (hasRelic(run, 'sallow-coin') ? 0.85 : 1) * (hasRelic(run, 'grave-tax') ? 0.9 : 1);
   const cards = [];
   for (let i = 0; i < 4; i += 1) {
     const rarity = run.random.weighted([{ value: 'common', weight: 55 }, { value: 'uncommon', weight: 35 }, { value: 'rare', weight: 10 }]);

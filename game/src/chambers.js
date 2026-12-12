@@ -1,4 +1,4 @@
-// The 24 chambers: named rooms that hold the map's events, shops, rests and encounters.
+// The 32 chambers: named rooms that hold the map's events, shops, rests and encounters.
 // Each chamber is a small scene with choices; a choice returns an effect list the run
 // engine applies (gold, hp, card, relic, curse, combat). Chambers are drawn from by type.
 
@@ -157,7 +157,7 @@ export const CHAMBERS = [
     choices: [],
   },
 
-  // ---- encounters (4) -- the named halls that open combat
+  // ---- encounters (6) -- the named halls that open combat
   {
     id: 'the-vigil-hall', name: 'The Vigil Hall', kind: 'battle',
     text: 'Hooded shapes keep watch over an empty tomb. They turn when you enter.',
@@ -177,6 +177,66 @@ export const CHAMBERS = [
     id: 'the-clock-room', name: 'The Clock Room', kind: 'battle',
     text: 'A hundred clocks, all wrong, all ticking in the direction of the floor above.',
     choices: [],
+  },
+  {
+    id: 'the-salt-cell', name: 'The Salt Cell', kind: 'battle',
+    text: 'Salt is piled to the ceiling. Something underneath it is still moving.',
+    choices: [],
+  },
+  {
+    id: 'the-bell-loft', name: 'The Bell Loft', kind: 'battle',
+    text: 'The bell has no rope and the loft has no floor. Neither has noticed you yet.',
+    choices: [],
+  },
+
+  // ---- more rests (2)
+  {
+    id: 'the-cracked-font', name: 'The Cracked Font', kind: 'rest',
+    text: 'A font of black water, cracked down one side. The water is warm and does not ripple.',
+    choices: [],
+  },
+  {
+    id: 'the-mourners-bench', name: "The Mourners' Bench", kind: 'rest',
+    text: 'A long bench worn smooth by people who sat and did not leave.',
+    choices: [],
+  },
+
+  // ---- more events (4)
+  {
+    id: 'the-price-list', name: 'The Price List', kind: 'event',
+    text: 'A chalkboard lists what things cost: a name, 20 gold. A memory, 40. A year, 90. The chalk is still warm.',
+    choices: [
+      { label: 'Sell a memory', result: 'You cannot remember which one. Your purse is heavier.', effects: [{ type: 'gold', value: 40 }, { type: 'hp', value: -3 }] },
+      { label: 'Sell a year', result: 'Something behind your eyes gets quieter.', effects: [{ type: 'gold', value: 90 }, { type: 'burden', value: 2 }] },
+      { label: 'Wipe the board', result: 'The chalk dust settles on your hands like snow.', effects: [{ type: 'gold', value: 10 }] },
+    ],
+  },
+  {
+    id: 'the-bone-garden', name: 'The Bone Garden', kind: 'event',
+    text: 'Long bones stand in rows like reeds, each one tied with a ribbon. A gardener waters them with something dark.',
+    choices: [
+      { label: 'Take a cutting', result: 'It roots in your deck before you can put it down.', effects: [{ type: 'card', value: 'random' }] },
+      { label: 'Help water', result: 'The gardener nods. You feel the weight of the watering can long after you set it down.', effects: [{ type: 'burden', value: 1 }, { type: 'relic' }] },
+      { label: 'Tie a ribbon', result: 'You leave something of yours behind, neatly.', effects: [{ type: 'hp', value: 8 }] },
+    ],
+  },
+  {
+    id: 'the-mirror-queue', name: 'The Mirror Queue', kind: 'event',
+    text: 'A line of people waits at a tall mirror. Each one steps forward, looks, and is not there afterward. The line is short.',
+    choices: [
+      { label: 'Join the line', result: 'The mirror shows you carrying something you did not have before.', effects: [{ type: 'relic' }, { type: 'hp', value: -6 }] },
+      { label: 'Skip the queue', result: 'You take a shortcut through the mirror. It takes a shortcut through you.', effects: [{ type: 'gold', value: 35 }, { type: 'burden', value: 1 }] },
+      { label: 'Leave', result: 'The line shuffles forward without you.', effects: [{ type: 'heal', value: 5 }] },
+    ],
+  },
+  {
+    id: 'the-open-grave', name: 'The Open Grave', kind: 'event',
+    text: 'A grave stands open, neatly dug, with a small table beside it: a cup, a comb, a folded card. A card that is already yours.',
+    choices: [
+      { label: 'Climb in', result: 'The soil is warm. When you climb out, something is lighter.', effects: [{ type: 'burden', value: -2 }, { type: 'heal', value: 8 }] },
+      { label: 'Take the card', result: 'It is one of yours, improved by being buried.', effects: [{ type: 'cardUpgrade' }] },
+      { label: 'Fill it in', result: 'You spend a while with the shovel. Nobody thanks you.', effects: [{ type: 'gold', value: 30 }] },
+    ],
   },
 ];
 
