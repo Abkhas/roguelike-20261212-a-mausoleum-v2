@@ -241,10 +241,10 @@ export function startCombat(run, enemyIds, kind) {
   if (hasRelic(run, 'weeping-statue')) combat.player.hp = Math.min(combat.player.maxHp, combat.player.hp + 2);
   if (hasRelic(run, 'starfall-shard')) {
     for (const enemy of combat.enemies) {
-      enemy.hp -= 6;
-      if (enemy.hp <= 0) {
-        enemy.hp = 1;
-      }
+      // the shard never kills: it deals at most 6, and never takes an enemy below 1
+      const dealt = Math.min(6, Math.max(0, enemy.hp - 1));
+      enemy.hp -= dealt;
+      combat.damageDealt += dealt;
     }
   }
   combat.kind = kind;
@@ -260,6 +260,7 @@ export function finishCombat(run) {
   run.hp = combat.player.hp;
   run.stats.kills += combat.enemies.filter((enemy) => enemy.dead).length;
   run.stats.cardsPlayed += combat.cardsPlayed;
+  run.stats.damageDealt += combat.damageDealt;
   if (combat.kind === 'elite') run.stats.elites += 1;
   if (combat.kind === 'boss') run.stats.bosses += 1;
   if (combat.goldBonus) run.gold += combat.goldBonus;

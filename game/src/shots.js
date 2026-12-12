@@ -68,6 +68,7 @@ export function buildShot(name, seed = 42) {
     combat.player.block = 12;
     combat.player.statuses.resolve = 2;
     combat.player.hp = Math.max(20, Math.round(run.maxHp * 0.55));
+    run.potions = ['salve', 'oil'];
     pushLog(combat, 'THE WEIGHT turns its gaze.');
     pushLog(combat, 'Mire settles on the scale (2).');
     pushLog(combat, 'Graveblow strikes for 9.');
@@ -81,6 +82,10 @@ export function buildShot(name, seed = 42) {
     run.hp = 38;
     run.gold = 214;
     run.stats.kills = 31;
+    run.stats.elites = 4;
+    run.stats.bosses = 1;
+    run.stats.cardsPlayed = 214;
+    run.stats.damageDealt = 1873;
     run.stats.floors = 24;
     return { screen: 'victory', run };
   }

@@ -6,7 +6,7 @@ import { FIELD, PALETTE, FONT, ORDER_COLORS, ORDER_NAMES, ROOM, MAP, TITLE, SUBT
 import { RELIC_BY_ID } from './relics.js';
 import { CARD_BY_ID } from './cards.js';
 import { ENEMY_BY_ID } from './enemies.js';
-import { drawTopBar, drawCombatHud, drawIntent, drawLog, drawDescentRibbon } from './hud.js';
+import { drawTopBar, drawCombatHud, drawIntent, drawLog, drawDescentRibbon, drawRelicTray } from './hud.js';
 import { intentOf } from './combat.js';
 
 const region = (state, id, x, y, w, h, data = {}) => {
@@ -446,6 +446,11 @@ function drawEnemy(ctx, state, enemy, x, y, scale = 1) {
   ctx.strokeStyle = PALETTE.stoneEdge;
   ctx.strokeRect(x - w / 2 + 0.5, y - size - 15.5, w - 1, 7);
   text(ctx, `${enemy.hp}/${enemy.maxHp}`, x, y - size - 3, { size: 9, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  if (enemy.def.boss) {
+    // how big this thing is: its phase, and the exact hp where it turns
+    const at = Math.ceil(enemy.maxHp * (enemy.def.phaseTwo.at || 0.5));
+    text(ctx, enemy.phase === 1 ? 'PHASE II' : `PHASE I  ·  II AT ${at}`, x, y + size * 1.18, { size: 10, color: enemy.phase === 1 ? PALETTE.bloodBright : PALETTE.gold, align: 'center', font: FONT.mono });
+  }
   if (enemy.block > 0) {
     text(ctx, `[${enemy.block}]`, x + w / 2 + 10, y - size - 10, { size: 10, color: PALETTE.blockBright, font: FONT.mono });
   }
@@ -483,7 +488,7 @@ function drawCombat(ctx, state) {
   // chamber name
   if (run.chamber) text(ctx, run.chamber.name.toUpperCase(), FIELD.width / 2, 76, { size: 11, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   if (combat.kind === 'boss') {
-    text(ctx, 'THE SUMMIT', FIELD.width / 2, 94, { size: 11, color: PALETTE.gold, align: 'center', font: FONT.mono });
+    text(ctx, `THE SUMMIT  ·  DEPTH ${Math.max(1, run.floor)}/${MAP.floors}`, FIELD.width / 2, 94, { size: 11, color: PALETTE.gold, align: 'center', font: FONT.mono });
     text(ctx, 'THE WEIGHT', FIELD.width / 2, 124, { size: 26, color: PALETTE.bone, align: 'center', font: FONT.display, weight: '700' });
   }
 
@@ -530,6 +535,7 @@ function drawCombat(ctx, state) {
   run.potions.forEach((id, index) => {
     button(ctx, state, `potion:${index}`, id.toUpperCase(), FIELD.width - 168, 160 + index * 34, 150, 28, { color: PALETTE.violetBright, size: 10 });
   });
+  drawRelicTray(ctx, run, FIELD.width - 168, 300);
 
   drawCombatHud(ctx, combat, run);
   drawLog(ctx, combat.log);
@@ -763,8 +769,10 @@ function drawVictory(ctx, state) {
   text(ctx, 'THE WEIGHT IS SET DOWN', cx, 190, { size: 40, color: PALETTE.gold, align: 'center', font: FONT.display, weight: '700' });
   text(ctx, 'THE MAUSOLEUM OF WEIGHT', cx, 220, { size: 14, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   text(ctx, 'You carried it to the top and put it down. The mausoleum is lighter. So are you.', cx, 268, { size: 14, color: PALETTE.bone, align: 'center' });
-  text(ctx, `SEED ${run.seed}   ·   FLOORS ${run.stats.floors}   ·   KILLS ${run.stats.kills}   ·   GOLD ${run.gold}`, cx, 320, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
-  text(ctx, `DECK ${run.deck.length}   ·   RELICS ${run.relics.length}`, cx, 342, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, 'THE LEDGER, CLOSED', cx, 300, { size: 10, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, `SEED ${run.seed}   ·   FLOOR ${Math.max(1, run.floor)}/${MAP.floors}   ·   GOLD ${run.gold}`, cx, 324, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, `KILLS ${run.stats.kills}   ·   ELITES ${run.stats.elites}   ·   BOSSES ${run.stats.bosses}   ·   CARDS ${run.stats.cardsPlayed}`, cx, 346, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, `DAMAGE ${run.stats.damageDealt}   ·   DECK ${run.deck.length}   ·   RELICS ${run.relics.length}`, cx, 368, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   button(ctx, state, 'again', 'DESCEND AGAIN', cx - 140, 420, 280, 50, { color: PALETTE.gold });
   button(ctx, state, 'title', 'TITLE', cx - 70, 486, 140, 40, { color: PALETTE.boneDim });
 }
@@ -776,7 +784,8 @@ function drawGameOver(ctx, state) {
   const cx = FIELD.width / 2;
   text(ctx, 'THE MAUSOLEUM KEEPS YOU', cx, 210, { size: 40, color: PALETTE.bloodBright, align: 'center', font: FONT.display, weight: '700' });
   text(ctx, 'you are weighed, and found to be weight', cx, 242, { size: 13, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
-  text(ctx, `SEED ${run.seed}   ·   FLOOR ${run.floor}   ·   KILLS ${run.stats.kills}   ·   GOLD ${run.gold}`, cx, 300, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, `SEED ${run.seed}   ·   FLOOR ${Math.max(1, run.floor)}/${MAP.floors}   ·   KILLS ${run.stats.kills}   ·   GOLD ${run.gold}`, cx, 300, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, `CARDS ${run.stats.cardsPlayed}   ·   DAMAGE ${run.stats.damageDealt}   ·   DECK ${run.deck.length}   ·   RELICS ${run.relics.length}`, cx, 322, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   button(ctx, state, 'again', 'DESCEND AGAIN', cx - 140, 380, 280, 50, { color: PALETTE.bloodBright });
   button(ctx, state, 'title', 'TITLE', cx - 70, 446, 140, 40, { color: PALETTE.boneDim });
 }

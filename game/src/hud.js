@@ -7,12 +7,12 @@ import { PALETTE, FONT, FIELD, MAP, TITLE, COMBAT, ORDER_COLORS } from './config
 import { RELIC_BY_ID } from './relics.js';
 import { intentOf } from './combat.js';
 
-function text(ctx, value, x, y, { size = 14, color = PALETTE.bone, font = FONT.body, align = 'left', weight = '400', baseline = 'alphabetic' } = {}) {
+function text(ctx, value, x, y, { size = 14, color = PALETTE.bone, font = FONT.body, align = 'left', weight = '400', baseline = 'alphabetic', maxWidth } = {}) {
   ctx.font = `${weight} ${size}px ${font}`;
   ctx.fillStyle = color;
   ctx.textAlign = align;
   ctx.textBaseline = baseline;
-  ctx.fillText(value, x, y);
+  ctx.fillText(value, x, y, maxWidth);
 }
 
 function bar(ctx, x, y, w, h, value, max, fill, back = PALETTE.stone) {
@@ -42,10 +42,12 @@ export function drawTopBar(ctx, run, screen) {
   ctx.fillStyle = PALETTE.stoneEdge;
   ctx.fillRect(0, 52, FIELD.width, 1);
 
-  // HP
+  // HP: the live combat pool while a fight is open, so the bar never lags the fight
+  const hp = run.combat ? run.combat.player.hp : run.hp;
+  const maxHp = run.combat ? run.combat.player.maxHp : run.maxHp;
   text(ctx, 'HP', 18, 22, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
-  bar(ctx, 18, 28, 148, 12, run.hp, run.maxHp, PALETTE.hpBright);
-  text(ctx, `${run.hp}/${run.maxHp}`, 172, 39, { size: 13, color: PALETTE.bone, weight: '600', font: FONT.mono });
+  bar(ctx, 18, 28, 148, 12, hp, maxHp, PALETTE.hpBright);
+  text(ctx, `${hp}/${maxHp}`, 172, 39, { size: 13, color: PALETTE.bone, weight: '600', font: FONT.mono });
 
   // Gold
   ctx.fillStyle = PALETTE.gold;
@@ -201,7 +203,7 @@ export function drawIntent(ctx, enemy, combat, x, y) {
     ctx.fill();
   }
   text(ctx, intent.label, x + 8, y - 2, { size: 12, color, align: 'center', weight: '700', font: FONT.mono });
-  text(ctx, intent.detail, x, y + 12, { size: 9, color: PALETTE.bone, align: 'center', font: FONT.mono });
+  text(ctx, intent.detail, x, y + 12, { size: 9, color: PALETTE.bone, align: 'center', font: FONT.mono, maxWidth: 60 });
 }
 
 /** The combat log, in the left column under the status panel, clear of the hand. */
@@ -213,6 +215,28 @@ export function drawLog(ctx, lines) {
     text(ctx, line.length > 50 ? `${line.slice(0, 49)}\u2026` : line, 18, y, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
     y += 12;
   }
+}
+
+/** The named relic tray: every relic that is working for you, by name, in the free right column. */
+export function drawRelicTray(ctx, run, x, y) {
+  const shown = run.relics.slice(0, 8);
+  text(ctx, 'RELICS', x, y, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+  let ry = y + 16;
+  for (const id of shown) {
+    const relic = RELIC_BY_ID.get(id);
+    const color = relic && relic.rarity === 'boss' ? PALETTE.goldBright : relic && relic.rarity === 'rare' ? PALETTE.violetBright : PALETTE.bone;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x + 5, ry - 7);
+    ctx.lineTo(x + 10, ry - 2);
+    ctx.lineTo(x + 5, ry + 3);
+    ctx.lineTo(x, ry - 2);
+    ctx.closePath();
+    ctx.fill();
+    text(ctx, (relic ? relic.name : id).toUpperCase(), x + 16, ry, { size: 9, color, font: FONT.mono });
+    ry += 15;
+  }
+  if (run.relics.length > shown.length) text(ctx, `+${run.relics.length - shown.length} MORE`, x + 16, ry, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
 }
 
 /** A thin progress ribbon of the whole descent across the bottom of the map screen. */

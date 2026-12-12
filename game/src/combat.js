@@ -39,6 +39,7 @@ export function createCombat({ deck, enemyIds, relics = [], random, maxHp, hp, b
     firstAttackPlayed: false,
     firstCardPlayed: false,
     cardsPlayed: 0,
+    damageDealt: 0,
     blockGainedThisTurn: 0,
   };
   for (const enemy of combat.enemies) enemy.random = random;
@@ -108,9 +109,12 @@ export function intentOf(enemy, combat) {
   if (!move) return { kind: 'unknown', label: '...', detail: '' };
   if (move.intent === 'attack') {
     const hits = move.hits || 1;
-    const dmg = Math.max(0, move.dmg + enemy.statuses.strength - (enemy.statuses.weak > 0 ? 2 : 0) - (combat.player.statuses.ballast > 0 ? combat.player.statuses.ballast : 0));
+    let dmg = Math.max(0, move.dmg + enemy.statuses.strength - (enemy.statuses.weak > 0 ? 2 : 0));
+    // the same modifiers damagePlayer will apply, so the chip shows what you actually take
+    if (combat.player.statuses.vulnerable > 0) dmg = Math.round(dmg * 1.5);
+    if (combat.player.statuses.weaken > 0) dmg = Math.max(0, dmg - 2);
     const total = dmg * hits;
-    return { kind: 'attack', label: hits > 1 ? `${dmg}x${hits}` : `${dmg}`, detail: `${move.name} (${total})`, total };
+    return { kind: 'attack', label: hits > 1 ? `${dmg}x${hits}` : `${dmg}`, detail: hits > 1 ? `${move.name} ${total}` : move.name, total };
   }
   if (move.intent === 'defend') return { kind: 'defend', label: 'BLOCK', detail: `${move.name} +${move.block || 0}` };
   if (move.intent === 'buff') return { kind: 'buff', label: 'RISE', detail: move.name };
@@ -129,6 +133,7 @@ function damageEnemy(combat, enemy, amount, source) {
   enemy.block -= blocked;
   const actual = dmg - blocked;
   enemy.hp -= actual;
+  combat.damageDealt += actual;
   combat.events.push({ type: 'damage', target: 'enemy', slot: enemy.slot, amount: actual, blocked, source });
   if (enemy.hp <= 0) {
     enemy.hp = 0;
@@ -411,7 +416,9 @@ export function endPlayerTurn(combat) {
       if (enemy.statuses.exposed > 0) enemy.statuses.exposed -= 1;
       if (enemy.statuses.splintered > 0) enemy.statuses.splintered -= 1;
       if (enemy.statuses.wither > 0) {
+        const before = enemy.hp;
         enemy.hp -= enemy.statuses.wither;
+        combat.damageDealt += before - Math.max(0, enemy.hp);
         if (enemy.hp <= 0) {
           enemy.hp = 0;
           enemy.dead = true;
@@ -419,7 +426,9 @@ export function endPlayerTurn(combat) {
         }
       }
       if (enemy.statuses.mire > 0) {
+        const before = enemy.hp;
         enemy.hp -= 1;
+        combat.damageDealt += before - Math.max(0, enemy.hp);
         if (enemy.hp <= 0) {
           enemy.hp = 0;
           enemy.dead = true;
