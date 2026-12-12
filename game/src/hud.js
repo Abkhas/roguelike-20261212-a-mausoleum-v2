@@ -179,7 +179,7 @@ export function drawIntent(ctx, enemy, combat, x, y) {
   const color = intent.kind === 'attack' ? PALETTE.intentAttack : intent.kind === 'defend' ? PALETTE.intentDefend : intent.kind === 'buff' ? PALETTE.intentBuff : intent.kind === 'debuff' ? PALETTE.intentDebuff : PALETTE.intentUnknown;
   ctx.fillStyle = 'rgba(10,8,16,0.9)';
   ctx.beginPath();
-  ctx.roundRect(x - 26, y - 16, 52, 30, 5);
+  ctx.roundRect(x - 34, y - 20, 68, 40, 5);
   ctx.fill();
   ctx.strokeStyle = color;
   ctx.lineWidth = 1.5;
@@ -200,17 +200,18 @@ export function drawIntent(ctx, enemy, combat, x, y) {
     ctx.arc(x - 12, y - 2, 5, 0, Math.PI * 2);
     ctx.fill();
   }
-  text(ctx, intent.label, x + 8, y + 1, { size: 12, color, align: 'center', weight: '700', font: FONT.mono });
-  text(ctx, intent.detail, x, y + 11, { size: 8, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, intent.label, x + 8, y - 2, { size: 12, color, align: 'center', weight: '700', font: FONT.mono });
+  text(ctx, intent.detail, x, y + 12, { size: 9, color: PALETTE.bone, align: 'center', font: FONT.mono });
 }
 
-/** The combat log, bottom-left of the field. */
+/** The combat log, in the left column under the status panel, clear of the hand. */
 export function drawLog(ctx, lines) {
   const shown = lines.slice(-5);
-  let y = FIELD.height - 12;
-  for (let i = shown.length - 1; i >= 0; i -= 1) {
-    text(ctx, shown[i], 340, y, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
-    y -= 13;
+  text(ctx, 'LOG', 18, 166, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+  let y = 182;
+  for (const line of shown) {
+    text(ctx, line.length > 50 ? `${line.slice(0, 49)}\u2026` : line, 18, y, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+    y += 12;
   }
 }
 

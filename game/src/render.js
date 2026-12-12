@@ -95,6 +95,32 @@ function background(ctx, t) {
   glow.addColorStop(1, 'rgba(216,168,79,0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+  // vignette: the field sinks into the dark at its edges
+  const vig = ctx.createRadialGradient(640, 340, 240, 640, 340, 780);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.5)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+}
+
+/** The plate's frame: a ruled edge and four corner marks, over every screen. */
+function frame(ctx) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(216,168,79,0.18)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(8.5, 8.5, FIELD.width - 17, FIELD.height - 17);
+  ctx.strokeStyle = 'rgba(216,168,79,0.55)';
+  ctx.lineWidth = 2;
+  const corner = 18;
+  const corners = [[8, 8, 1, 1], [FIELD.width - 8, 8, -1, 1], [8, FIELD.height - 8, 1, -1], [FIELD.width - 8, FIELD.height - 8, -1, -1]];
+  for (const [cx, cy, sx, sy] of corners) {
+    ctx.beginPath();
+    ctx.moveTo(cx + sx * corner, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy + sy * corner);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- title
@@ -212,7 +238,23 @@ function drawMap(ctx, state) {
       ctx.closePath();
       ctx.fill();
     }
-    if (reachable) region(state, 'node', x - 14, y - 14, 28, 28, { nodeId: node.id });
+    if (reachable) {
+      const hovered = state.hover && state.hover.id === 'node' && state.hover.nodeId === node.id;
+      if (hovered) {
+        ctx.strokeStyle = PALETTE.goldBright;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(x, y, r + 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      region(state, 'node', x - 14, y - 14, 28, 28, { nodeId: node.id });
+      if (node.edges.length > 1) {
+        text(ctx, 'FORK', x, y + r + 13, { size: 8, color: hovered ? PALETTE.goldBright : PALETTE.gold, align: 'center', font: FONT.mono, weight: '700' });
+      }
+    } else if (!visited && !here && node.edges.length > 1 && node.floor > run.floor) {
+      // a fork further up the descent: where a path will split
+      text(ctx, 'FORK', x, y + r + 11, { size: 7, color: 'rgba(216,168,79,0.45)', align: 'center', font: FONT.mono });
+    }
   }
 
   // floor labels
@@ -263,7 +305,7 @@ function cardFrame(ctx, state, card, x, y, w, h, { playable = true, hover = fals
   ctx.roundRect(x + 1, y + 1, w - 2, 26, { tl: 7, tr: 7, bl: 0, br: 0 });
   ctx.fill();
   ctx.globalAlpha = 1;
-  text(ctx, card.name, x + 31, y + 18, { size: 12, color: '#f2ecdd', weight: '700' });
+  text(ctx, card.name, x + 31, y + 18, { size: w < 132 ? 10.5 : 12, color: '#f2ecdd', weight: '700' });
   // cost
   ctx.fillStyle = '#0e0c14';
   ctx.beginPath();
@@ -321,8 +363,13 @@ function cardFrame(ctx, state, card, x, y, w, h, { playable = true, hover = fals
     ctx.closePath();
     ctx.stroke();
   }
-  // text
-  wrap(ctx, card.text, x + 9, y + 92, w - 18, 13, { size: 10.5, color: PALETTE.bone, font: FONT.body });
+  // text, clipped to the card so a long card never spills over its footer
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x + 4, y + 88, w - 8, h - 100);
+  ctx.clip();
+  wrap(ctx, card.text, x + 9, y + 92, w - 18, 13, { size: w < 132 ? 9.5 : 10.5, color: PALETTE.bone, font: FONT.body });
+  ctx.restore();
   // footer
   text(ctx, `${ORDER_NAMES[card.order] || ''}`, x + 9, y + h - 8, { size: 8, color: PALETTE.boneDim, font: FONT.mono });
   text(ctx, card.upgraded ? 'UPGRADED' : '', x + w - 9, y + h - 8, { size: 8, color: PALETTE.gold, align: 'right', font: FONT.mono });
@@ -403,8 +450,15 @@ function drawEnemy(ctx, state, enemy, x, y, scale = 1) {
     text(ctx, `[${enemy.block}]`, x + w / 2 + 10, y - size - 10, { size: 10, color: PALETTE.blockBright, font: FONT.mono });
   }
   if (!enemy.dead) {
-    const intent = intentOf(enemy, combat);
+    const hovered = state.hover && state.hover.id === 'enemy' && state.hover.slot === enemy.slot;
     drawIntent(ctx, enemy, combat, x, y - size - 48);
+    if (hovered) {
+      ctx.strokeStyle = PALETTE.bone;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(x, y, size * 1.02, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     region(state, 'enemy', x - size, y - size * 1.2, size * 2, size * 2.2, { slot: enemy.slot });
   }
   // statuses
@@ -433,62 +487,69 @@ function drawCombat(ctx, state) {
     text(ctx, 'THE WEIGHT', FIELD.width / 2, 124, { size: 26, color: PALETTE.bone, align: 'center', font: FONT.display, weight: '700' });
   }
 
-  // enemies
-  const alive = combat.enemies.filter((e) => !e.dead);
+  // enemies, with their positions kept so the target reticle can find them
   const layout = combat.enemies.length;
   const boss = combat.enemies.some((e) => e.def.boss);
-  combat.enemies.forEach((enemy, index) => {
+  const positions = combat.enemies.map((enemy, index) => {
     let x;
     if (boss) x = FIELD.width / 2;
     else if (layout === 1) x = FIELD.width / 2;
     else if (layout === 2) x = FIELD.width / 2 + (index === 0 ? -180 : 180);
     else x = FIELD.width / 2 + (index - 1) * 220;
     const y = boss ? 300 : 270;
-    drawEnemy(ctx, state, enemy, x, y, boss ? 1.9 : layout > 2 ? 0.9 : 1.1);
+    const scale = boss ? 1.9 : layout > 2 ? 0.9 : 1.1;
+    drawEnemy(ctx, state, enemy, x, y, scale);
+    return { x, y, scale };
   });
 
-  // hand
+  // hand: shrink the cards to fit instead of running off the field
   const hand = combat.hand;
-  const cardW = 150;
   const cardH = 196;
-  const gap = 12;
+  const gap = hand.length > 6 ? 8 : 12;
+  const cardW = Math.min(150, Math.floor((FIELD.width - 48 - (hand.length - 1) * gap) / Math.max(1, hand.length)));
   const total = hand.length * cardW + (hand.length - 1) * gap;
-  let hx = FIELD.width / 2 - total / 2;
+  const hx = FIELD.width / 2 - total / 2;
   const hy = 494;
   hand.forEach((card, index) => {
     const playable = card.cost <= combat.player.energy && card.type !== 'curse';
     const isHover = state.hover && state.hover.id === `play:${index}`;
-    cardFrame(ctx, state, card, hx + index * (cardW + gap), hy - (isHover ? 18 : 0), cardW, cardH, {
+    const cx = hx + index * (cardW + gap);
+    const cy = hy - (isHover ? 18 : 0);
+    cardFrame(ctx, state, card, cx, cy, cardW, cardH, {
       playable,
       hover: isHover,
       dim: !playable,
-      onClick: 'play',
     });
-    state.regions[state.regions.length - 1].data = { index };
-    state.regions[state.regions.length - 1].id = `play:${index}`;
+    region(state, `play:${index}`, cx, cy, cardW, cardH, { index });
   });
 
   // end turn
   button(ctx, state, 'endturn', 'END TURN', FIELD.width - 196, 590, 178, 48, { color: PALETTE.gold, size: 15 });
 
-  // potions in combat
+  // potions in combat, in the free column on the right so the hand never covers them
   run.potions.forEach((id, index) => {
-    button(ctx, state, `potion:${index}`, id.toUpperCase(), 18 + index * 78, 650, 70, 26, { color: PALETTE.violetBright, size: 10 });
+    button(ctx, state, `potion:${index}`, id.toUpperCase(), FIELD.width - 168, 160 + index * 34, 150, 28, { color: PALETTE.violetBright, size: 10 });
   });
 
   drawCombatHud(ctx, combat, run);
   drawLog(ctx, combat.log);
 
-  // target highlight
-  if (state.selectedTarget) {
-    const enemy = combat.enemies.find((e) => e.slot === state.selectedTarget);
-    if (enemy) {
+  // target reticle: a dashed ring on the enemy the selected card will hit
+  if (state.selectedTarget !== null && state.selectedTarget !== undefined) {
+    const enemy = combat.enemies[state.selectedTarget];
+    const at = positions[state.selectedTarget];
+    if (enemy && at && !enemy.dead) {
+      const r = 54 * at.scale * 1.05;
+      ctx.save();
       ctx.strokeStyle = PALETTE.goldBright;
       ctx.lineWidth = 2;
+      ctx.setLineDash([7, 6]);
       ctx.beginPath();
-      ctx.arc(0, 0, 0, 0, 0);
+      ctx.arc(at.x, at.y, r, 0, Math.PI * 2);
       ctx.stroke();
-      text(ctx, 'TARGET', 640, 150, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono });
+      ctx.setLineDash([]);
+      text(ctx, 'TARGET', at.x, at.y - r - 8, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono });
+      ctx.restore();
     }
   }
 
@@ -659,7 +720,7 @@ function drawCodex(ctx, state) {
     button(ctx, state, `tab:${name}`, name.toUpperCase(), x, 74, 120, 34, { color: active ? PALETTE.gold : PALETTE.boneDim, fill: active ? 'rgba(40,32,20,0.9)' : 'rgba(20,17,28,0.9)', size: 11 });
   });
   const page = state.codexPage || 0;
-  const perPage = tab === 'cards' ? 24 : 28;
+  const perPage = tab === 'cards' ? 16 : 28;
   let list = [];
   if (tab === 'cards') list = [...CARD_BY_ID.values()];
   if (tab === 'relics') list = [...RELIC_BY_ID.values()];
@@ -762,4 +823,5 @@ export function draw(ctx, state) {
     case 'help': drawHelp(ctx, state); break;
     default: drawTitle(ctx, state); break;
   }
+  frame(ctx);
 }

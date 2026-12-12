@@ -4,6 +4,7 @@
 
 import { createRun, enterNode, startCombat, finishCombat, buildRewards, addRelic, addCard } from './run.js';
 import { makeCard } from './cards.js';
+import { pushLog } from './combat.js';
 
 function advanceToFloor(run, floor) {
   let guard = 0;
@@ -54,16 +55,22 @@ export function buildShot(name, seed = 42) {
     run.currentNodeId = node.id;
     return { screen: 'combat', run };
   }
-  if (name === 'boss') {
+  if (name === 'boss' || name === 'cover') {
     advanceToFloor(run, 23);
     giveStarterDeck(run);
     run.floor = 24;
     startCombat(run, ['the-weight'], 'boss');
     const combat = run.combat;
     combat.enemies[0].hp = 214;
+    combat.enemies[0].statuses.mire = 2;
+    combat.enemies[0].statuses.exposed = 1;
     combat.player.burden = 7;
     combat.player.block = 12;
+    combat.player.statuses.resolve = 2;
     combat.player.hp = Math.max(20, Math.round(run.maxHp * 0.55));
+    pushLog(combat, 'THE WEIGHT turns its gaze.');
+    pushLog(combat, 'Mire settles on the scale (2).');
+    pushLog(combat, 'Graveblow strikes for 9.');
     return { screen: 'combat', run, boss: true };
   }
   if (name === 'end') {
