@@ -174,6 +174,10 @@ export function drawCombatHud(ctx, combat, run) {
   text(ctx, `HAND ${combat.hand.length}`, px, y + 24, { size: 11, color: PALETTE.boneDim, align: 'right', font: FONT.mono });
   text(ctx, `EXHAUST ${combat.exhaustPile.length}`, px, y + 40, { size: 11, color: PALETTE.boneDim, align: 'right', font: FONT.mono });
   text(ctx, `TURN ${combat.turn}`, px, y - 24, { size: 11, color: PALETTE.gold, align: 'right', font: FONT.mono });
+  // the chain: cards played this turn, and exactly when the next payoff lands
+  const nextPayoff = Math.ceil((combat.chain + 1) / 3) * 3;
+  text(ctx, `CHAIN ${combat.chain}`, x, y + 58, { size: 11, color: combat.chain > 0 ? PALETTE.tealBright : PALETTE.boneDim, font: FONT.mono, weight: '700' });
+  text(ctx, `· +1 ENERGY AT ${nextPayoff}`, x + 58, y + 58, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
 }
 
 /** Enemy intent chips, drawn above each enemy by the renderer. */
@@ -207,11 +211,11 @@ export function drawIntent(ctx, enemy, combat, x, y) {
   text(ctx, intent.detail, x, y + 12, { size: 9, color: PALETTE.bone, align: 'center', font: FONT.mono, maxWidth: 60 });
 }
 
-/** The combat log, in the left column under the status panel, clear of the hand. */
+/** The combat log, in the left column under the status panel and the chain, clear of the hand. */
 export function drawLog(ctx, lines) {
   const shown = lines.slice(-5);
-  text(ctx, 'LOG', 18, 166, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
-  let y = 182;
+  text(ctx, 'LOG', 18, 178, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+  let y = 194;
   for (const line of shown) {
     text(ctx, line.length > 50 ? `${line.slice(0, 49)}\u2026` : line, 18, y, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
     y += 12;
@@ -220,8 +224,8 @@ export function drawLog(ctx, lines) {
 
 /** The named relic tray: every relic that is working for you, by name, in the free right column. */
 export function drawRelicTray(ctx, run, x, y) {
-  const shown = run.relics.slice(0, 8);
-  text(ctx, 'RELICS', x, y, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+  const shown = run.relics.slice(0, 12);
+  text(ctx, `RELICS ${run.relics.length}`, x, y, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
   let ry = y + 16;
   for (const id of shown) {
     const relic = RELIC_BY_ID.get(id);
@@ -257,4 +261,6 @@ export function drawDescentRibbon(ctx, run) {
   }
   text(ctx, 'ENTRY', x, y - 8, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
   text(ctx, 'THE WEIGHT', x + w, y - 8, { size: 9, color: PALETTE.gold, align: 'right', font: FONT.mono });
+  const left = Math.max(0, MAP.bossFloor - Math.max(1, run.floor));
+  text(ctx, `FLOOR ${Math.max(1, run.floor)}/${MAP.floors}  ·  ${left} TO THE WEIGHT`, x + w / 2, y - 8, { size: 9, color: left === 0 ? PALETTE.goldBright : PALETTE.bone, align: 'center', font: FONT.mono, weight: '600' });
 }

@@ -39,6 +39,7 @@ export function createCombat({ deck, enemyIds, relics = [], random, maxHp, hp, b
     firstAttackPlayed: false,
     firstCardPlayed: false,
     cardsPlayed: 0,
+    chain: 0,
     damageDealt: 0,
     blockGainedThisTurn: 0,
   };
@@ -391,6 +392,13 @@ export function playCard(combat, index, target) {
   runEffects(combat, card.fx || [], target);
   combat.cardsPlayed += 1;
   combat.firstCardPlayed = true;
+  // the chain: every third card in one turn pays 1 Energy back
+  combat.chain += 1;
+  if (combat.chain % 3 === 0) {
+    combat.player.energy += 1;
+    combat.events.push({ type: 'chain', chain: combat.chain });
+    pushLog(combat, `CHAIN ${combat.chain}: +1 Energy.`);
+  }
   if (card.exhaust || card.type === 'power') combat.exhaustPile.push(card);
   else combat.discardPile.push(card);
   if (combat.enemies.every((enemy) => enemy.dead)) {
@@ -406,6 +414,7 @@ export function startPlayerTurn(combat) {
   combat.turn += 1;
   combat.player.block = 0;
   combat.blockGainedThisTurn = 0;
+  combat.chain = 0;
   const extraEnergy = combat.player.powers.extraEnergy || 0;
   let energy = COMBAT.energy + extraEnergy;
   if (combat.turn === 1) {

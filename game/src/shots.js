@@ -55,7 +55,39 @@ export function buildShot(name, seed = 42) {
     run.currentNodeId = node.id;
     return { screen: 'combat', run };
   }
-  if (name === 'boss' || name === 'cover') {
+  if (name === 'cover') {
+    // the cover: a real, bright, dense mid-fight, staged with the same code the game runs
+    advanceToFloor(run, 12);
+    giveStarterDeck(run);
+    for (const id of ['marble-heart', 'star-spindle', 'penitent-band']) addRelic(run, id);
+    run.floor = 12;
+    startCombat(run, ['bone-picker', 'grave-moth', 'ledger-imp'], 'battle');
+    const combat = run.combat;
+    combat.hand = [
+      makeCard('graveblow', true, 'cover-1'),
+      makeCard('flagellant', true, 'cover-2'),
+      makeCard('comet-tail', false, 'cover-3'),
+      makeCard('bone-lattice', false, 'cover-4'),
+      makeCard('ichor', true, 'cover-5'),
+      makeCard('plumb-line', false, 'cover-6'),
+    ];
+    combat.player.energy = 2;
+    combat.chain = 3;
+    combat.player.burden = 4;
+    combat.player.block = 18;
+    combat.player.statuses.resolve = 2;
+    combat.player.hp = Math.max(30, run.maxHp - 14);
+    combat.enemies[0].hp = Math.max(4, Math.round(combat.enemies[0].maxHp * 0.45));
+    combat.enemies[1].hp = Math.max(4, Math.round(combat.enemies[1].maxHp * 0.7));
+    combat.enemies[2].hp = Math.max(4, Math.round(combat.enemies[2].maxHp * 0.35));
+    for (const enemy of combat.enemies) enemy.statuses.exposed = 1;
+    run.potions = ['salve', 'oil'];
+    pushLog(combat, 'CHAIN 3: +1 Energy.');
+    pushLog(combat, 'Graveblow strikes for 11.');
+    pushLog(combat, 'Bone Lattice grants 8 Block.');
+    return { screen: 'combat', run, light: 0.16 };
+  }
+  if (name === 'boss') {
     advanceToFloor(run, 23);
     giveStarterDeck(run);
     run.floor = 24;
