@@ -8,7 +8,7 @@ import { CARD_BY_ID } from './cards.js';
 import { ENEMY_BY_ID } from './enemies.js';
 import { CHAMBERS } from './chambers.js';
 import { drawTopBar, drawCombatHud, drawIntent, drawLog, drawDescentRibbon, drawRelicTray } from './hud.js';
-import { intentOf } from './combat.js';
+import { intentOf, cardCost, previewCard } from './combat.js';
 
 const region = (state, id, x, y, w, h, data = {}) => {
   state.regions.push({ id, x, y, w, h, ...data });
@@ -180,13 +180,16 @@ function drawMap(ctx, state) {
   const deckMath = run.deck.reduce((acc, card) => {
     acc.cost += card.cost || 0;
     acc.weight += card.weight || 0;
+    let varies = false;
     for (const [op, a, b] of card.fx || []) {
       if (op === 'dmg') acc.atk += a;
       else if (op === 'hit') acc.atk += a * (b || 1);
       else if (op === 'block') acc.blk += a;
+      else if (op === 'if' || op === 'dmgPerBurden' || op === 'dmgPerCard' || op === 'dmgPerStatus' || op === 'shedDmg' || op === 'blockPerBurden') varies = true;
     }
+    if (varies) acc.varies += 1;
     return acc;
-  }, { cost: 0, weight: 0, atk: 0, blk: 0 });
+  }, { cost: 0, weight: 0, atk: 0, blk: 0, varies: 0 });
   const floorsLeft = Math.max(0, MAP.bossFloor - Math.max(1, run.floor));
   const nextCounts = {};
   for (const id of run.reachable) {
@@ -195,7 +198,7 @@ function drawMap(ctx, state) {
   }
   const nextLine = Object.entries(nextCounts).map(([name, count]) => `${name} ${count}`).join('  ');
   text(ctx, `PLAN  ·  FLOOR ${Math.max(1, run.floor)}/${MAP.floors}  ·  ${floorsLeft} TO THE WEIGHT  ·  HP ${run.hp}/${run.maxHp}  ·  GOLD ${run.gold}`, FIELD.width / 2, 68, { size: 11, color: PALETTE.bone, align: 'center', font: FONT.mono });
-  text(ctx, `DECK ${run.deck.length}  ·  AVG COST ${run.deck.length ? (deckMath.cost / run.deck.length).toFixed(2) : '0.00'}  ·  WEIGHT ${deckMath.weight}  ·  RAW ATK ${deckMath.atk}  ·  RAW BLK ${deckMath.blk}${nextLine ? `  ·  NEXT ${nextLine}` : ''}`, FIELD.width / 2, 83, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono });
+  text(ctx, `DECK ${run.deck.length}  ·  AVG COST ${run.deck.length ? (deckMath.cost / run.deck.length).toFixed(2) : '0.00'}  ·  WEIGHT ${deckMath.weight}  ·  RAW ATK ${deckMath.atk}  ·  RAW BLK ${deckMath.blk}${deckMath.varies ? `  ·  ${deckMath.varies} VARY` : ''}${nextLine ? `  ·  NEXT ${nextLine}` : ''}`, FIELD.width / 2, 83, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono });
 
   // edges
   for (const node of map.nodes.values()) {
@@ -314,7 +317,7 @@ function drawMap(ctx, state) {
 
 // ---------------------------------------------------------------- card
 
-function cardFrame(ctx, state, card, x, y, w, h, { playable = true, hover = false, price = null, onClick = null, dim = false } = {}) {
+function cardFrame(ctx, state, card, x, y, w, h, { playable = true, hover = false, price = null, onClick = null, dim = false, cost = null } = {}) {
   const order = ORDER_COLORS[card.order] || ORDER_COLORS.neutral;
   ctx.save();
   if (dim) ctx.globalAlpha = 0.5;
@@ -340,7 +343,17 @@ function cardFrame(ctx, state, card, x, y, w, h, { playable = true, hover = fals
   ctx.fill();
   ctx.strokeStyle = PALETTE.gold;
   ctx.stroke();
-  text(ctx, `${card.cost}`, x + 16, y + 19, { size: 13, color: PALETTE.goldBright, align: 'center', weight: '700', font: FONT.mono });
+  const shownCost = cost === null ? card.cost : cost;
+  text(ctx, `${shownCost}`, x + 16, y + 19, { size: 13, color: shownCost < card.cost ? PALETTE.tealBright : PALETTE.goldBright, align: 'center', weight: '700', font: FONT.mono });
+  if (shownCost < card.cost) {
+    text(ctx, `${card.cost}`, x + 29, y + 27, { size: 8, color: PALETTE.boneDim, font: FONT.mono });
+    ctx.strokeStyle = PALETTE.boneDim;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 26, y + 24.5);
+    ctx.lineTo(x + 33, y + 24.5);
+    ctx.stroke();
+  }
   // art well: the art takes a quarter of the card, so the sigil reads at a glance
   const artH = Math.round(h * 0.24);
   const artY = y + 32;
@@ -553,8 +566,10 @@ function drawCombat(ctx, state) {
   const total = hand.length * cardW + (hand.length - 1) * gap;
   const hx = 24 + (handRight - 24 - total) / 2;
   const hy = 476;
+  const handAt = [];
   hand.forEach((card, index) => {
-    const playable = card.cost <= combat.player.energy && card.type !== 'curse';
+    const cost = cardCost(combat, card);
+    const playable = cost <= combat.player.energy && card.type !== 'curse';
     const isHover = state.hover && state.hover.id === `play:${index}`;
     const cx = hx + index * (cardW + gap);
     const cy = hy - (isHover ? 18 : 0);
@@ -562,8 +577,10 @@ function drawCombat(ctx, state) {
       playable,
       hover: isHover,
       dim: !playable,
+      cost,
     });
     region(state, `play:${index}`, cx, cy, cardW, cardH, { index });
+    handAt.push({ x: cx + cardW / 2, w: cardW });
   });
 
   // end turn
@@ -577,6 +594,37 @@ function drawCombat(ctx, state) {
 
   drawCombatHud(ctx, combat, run);
   drawLog(ctx, combat.log);
+
+  // exact preview of the selected card: the same effects the play will run, on a throwaway copy
+  if (state.selectedCard !== null && state.selectedCard !== undefined && combat.hand[state.selectedCard]) {
+    const card = combat.hand[state.selectedCard];
+    const first = previewCard(combat, card, combat.enemies.find((e) => !e.dead));
+    const parts = [`${cardCost(combat, card)} ENERGY`];
+    if (first.block) parts.push(`+${first.block} BLOCK`);
+    if (first.burden) parts.push(`${first.burden > 0 ? '+' : ''}${first.burden} BURDEN`);
+    if (first.hp) parts.push(`${first.hp} HP`);
+    if (first.draw) parts.push(`+${first.draw} DRAW`);
+    if (first.energy) parts.push(`${first.energy > 0 ? '+' : ''}${first.energy} ENERGY`);
+    const at = handAt[state.selectedCard];
+    if (at) text(ctx, `EXACT  ${parts.join('  ·  ')}`, at.x, 450, { size: 9, color: PALETTE.tealBright, align: 'center', font: FONT.mono, maxWidth: 300 });
+    combat.enemies.forEach((enemy, index) => {
+      const pos = positions[index];
+      if (!pos || enemy.dead) return;
+      const hit = previewCard(combat, card, enemy).perEnemy.find((p) => p.slot === enemy.slot);
+      if (!hit) return;
+      const label = `-${hit.dmg} HP`;
+      ctx.font = `700 11px ${FONT.mono}`;
+      const w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = 'rgba(10,8,16,0.92)';
+      ctx.beginPath();
+      ctx.roundRect(pos.x - w / 2, pos.y + 62, w, 17, 4);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.goldBright;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      text(ctx, label, pos.x, pos.y + 74, { size: 11, color: PALETTE.goldBright, align: 'center', weight: '700', font: FONT.mono });
+    });
+  }
 
   // target reticle: a dashed ring on the enemy the selected card will hit
   if (state.selectedTarget !== null && state.selectedTarget !== undefined) {
@@ -801,7 +849,7 @@ function drawCodex(ctx, state) {
 
 // FNV-1a over the run's numbers: the same run always ends with the same proof
 function runProof(run) {
-  const key = [run.seed, run.floor, run.stats.kills, run.stats.cardsPlayed, run.stats.damageDealt, run.gold, run.hp, run.deck.length, run.relics.length].join('|');
+  const key = [run.seed, run.floor, run.stats.kills, run.stats.cardsPlayed, run.stats.damageDealt, run.gold, run.hp, run.deck.length, run.relics.length, run.won ? 'W' : 'L'].join('|');
   let hash = 0x811c9dc5;
   for (let i = 0; i < key.length; i += 1) {
     hash ^= key.charCodeAt(i);
@@ -826,7 +874,8 @@ function drawVictory(ctx, state) {
   const startGold = run.startGold ?? 0;
   const balances = startGold + run.stats.goldEarned - run.stats.goldSpent === run.gold;
   text(ctx, `GOLD ${startGold} + ${run.stats.goldEarned} EARNED - ${run.stats.goldSpent} SPENT = ${run.gold}${balances ? '  BALANCED' : ''}`, cx, 392, { size: 11, color: PALETTE.goldBright, align: 'center', font: FONT.mono });
-  text(ctx, `HP ${run.stats.hpHealed} HEALED  ·  ${run.stats.hpLost} LOST  ·  ${run.hp}/${run.maxHp} LEFT`, cx, 408, { size: 11, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  const netHp = run.stats.hpHealed - run.stats.hpLost;
+  text(ctx, `HP ${run.stats.hpHealed} HEALED - ${run.stats.hpLost} LOST = ${netHp >= 0 ? '+' : ''}${netHp} NET  ·  ${run.hp}/${run.maxHp} LEFT`, cx, 408, { size: 11, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   text(ctx, `PROOF ${runProof(run)}`, cx, 426, { size: 10, color: PALETTE.goldBright, align: 'center', font: FONT.mono });
   button(ctx, state, 'again', 'DESCEND AGAIN', cx - 140, 440, 280, 50, { color: PALETTE.gold });
   button(ctx, state, 'title', 'TITLE', cx - 70, 490, 140, 40, { color: PALETTE.boneDim });

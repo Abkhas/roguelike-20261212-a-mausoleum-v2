@@ -23,6 +23,8 @@ export function createCombat({ deck, enemyIds, relics = [], random, maxHp, hp, b
       burdenCap,
       energy: COMBAT.energy,
       maxEnergy: COMBAT.energy,
+      turnEnergy: COMBAT.energy,
+      energyGained: 0,
       statuses: { resolve: 0, ballast: 0, regen: 0, thorns: 0, ...playerStatuses },
       powers: { extraEnergy: 0, extraDraw: 0, mireAura: 0 },
     },
@@ -115,7 +117,7 @@ export function intentOf(enemy, combat) {
     if (combat.player.statuses.vulnerable > 0) dmg = Math.round(dmg * 1.5);
     if (combat.player.statuses.weaken > 0) dmg = Math.max(0, dmg - 2);
     const total = dmg * hits;
-    return { kind: 'attack', label: hits > 1 ? `${dmg}x${hits}` : `${dmg}`, detail: hits > 1 ? `${move.name} ${total}` : move.name, total };
+    return { kind: 'attack', label: hits > 1 ? `${dmg}x${hits}=${total}` : `${dmg}`, detail: move.name, total };
   }
   if (move.intent === 'defend') return { kind: 'defend', label: 'BLOCK', detail: `${move.name} +${move.block || 0}` };
   if (move.intent === 'buff') return { kind: 'buff', label: 'RISE', detail: move.name };
@@ -282,6 +284,7 @@ export function runEffects(combat, effects, target) {
         break;
       case 'energy':
         combat.player.energy += effect[1];
+        if (effect[1] > 0) combat.player.energyGained += effect[1];
         break;
       case 'burden':
         applyBurden(combat, effect[1]);
@@ -373,13 +376,61 @@ export function drawCards(combat, count) {
   }
 }
 
+/** The exact energy a card costs right now, after first-card relics. */
+export function cardCost(combat, card) {
+  const cheapFirst = (combat.relics.includes('votive-wick') || combat.relics.includes('moth-wing')) && !combat.firstCardPlayed;
+  return combat.relics.includes('moth-wing') && !combat.firstCardPlayed ? 0 : Math.max(0, card.cost - (cheapFirst ? 1 : 0));
+}
+
+/**
+ * Run a card's effects on a throwaway copy of the combat and report the exact
+ * deltas, so the hand can show the same math the engine will apply. Random
+ * exhaust/discard uses a stub, so the real run's sequence is untouched.
+ */
+export function previewCard(combat, card, target) {
+  const out = { dmg: 0, block: 0, burden: 0, hp: 0, draw: 0, energy: 0, perEnemy: [] };
+  if (!card || card.type === 'curse') return out;
+  const enemies = combat.enemies.map((e) => ({ ...e, statuses: { ...e.statuses } }));
+  const player = { ...combat.player, statuses: { ...combat.player.statuses }, powers: { ...combat.player.powers } };
+  const stub = () => 0.5;
+  stub.shuffle = (list) => list.slice();
+  const sim = {
+    ...combat,
+    player,
+    enemies,
+    hand: combat.hand.filter((c) => c !== card),
+    drawPile: combat.drawPile.slice(),
+    discardPile: combat.discardPile.slice(),
+    exhaustPile: combat.exhaustPile.slice(),
+    log: [],
+    events: [],
+    random: stub,
+  };
+  const simTarget = target ? enemies[combat.enemies.indexOf(target)] : null;
+  if (combat.relics.includes('penitent-band') && card.type === 'attack' && !combat.firstAttackPlayed) {
+    runEffects(sim, [['dmg', 4]], simTarget);
+  }
+  runEffects(sim, card.fx || [], simTarget);
+  sim.enemies.forEach((e, i) => {
+    const before = combat.enemies[i];
+    const dealt = Math.max(0, before.hp + before.block - (e.hp + e.block));
+    if (dealt > 0) out.perEnemy.push({ slot: before.slot, dmg: dealt });
+    out.dmg += dealt;
+  });
+  out.block = Math.max(0, sim.player.block - combat.player.block);
+  out.burden = sim.player.burden - combat.player.burden;
+  out.hp = sim.player.hp - combat.player.hp;
+  out.draw = sim.hand.length - (combat.hand.length - 1);
+  out.energy = sim.player.energy - combat.player.energy;
+  return out;
+}
+
 /** Play one card from the hand at `index` against `target`. */
 export function playCard(combat, index, target) {
   if (combat.over) return false;
   const card = combat.hand[index];
   if (!card) return false;
-  const cheapFirst = (combat.relics.includes('votive-wick') || combat.relics.includes('moth-wing')) && !combat.firstCardPlayed;
-  const cost = combat.relics.includes('moth-wing') && !combat.firstCardPlayed ? 0 : Math.max(0, card.cost - (cheapFirst ? 1 : 0));
+  const cost = cardCost(combat, card);
   if (cost > combat.player.energy) return false;
   if (card.type === 'curse') return false;
   combat.player.energy -= cost;
@@ -396,6 +447,7 @@ export function playCard(combat, index, target) {
   combat.chain += 1;
   if (combat.chain % 3 === 0) {
     combat.player.energy += 1;
+    combat.player.energyGained += 1;
     combat.events.push({ type: 'chain', chain: combat.chain });
     pushLog(combat, `CHAIN ${combat.chain}: +1 Energy.`);
   }
@@ -426,6 +478,8 @@ export function startPlayerTurn(combat) {
   if (combat.relics.includes('chorus-of-jaws') && combat.turn % 4 === 0) energy += 1;
   if (combat.relics.includes('ashen-crown') && combat.player.burden >= COMBAT.crushAt) energy += 1;
   combat.player.energy = energy;
+  combat.player.turnEnergy = energy;
+  combat.player.energyGained = 0;
   let draw = COMBAT.drawPerTurn + (combat.player.powers.extraDraw || 0);
   if (combat.turn === 1) {
     if (combat.relics.includes('star-spindle')) draw += 1;

@@ -116,7 +116,7 @@ export function drawCombatHud(ctx, combat, run) {
   const y = 100;
   ctx.fillStyle = 'rgba(16,13,24,0.86)';
   ctx.beginPath();
-  ctx.roundRect(x - 6, y - 26, 300, 74, 6);
+  ctx.roundRect(x - 6, y - 26, 332, 100, 6);
   ctx.fill();
   ctx.strokeStyle = PALETTE.stoneEdge;
   ctx.stroke();
@@ -126,7 +126,9 @@ export function drawCombatHud(ctx, combat, run) {
   ctx.beginPath();
   ctx.arc(x + 16, y + 2, 15, 0, Math.PI * 2);
   ctx.fill();
-  text(ctx, `${p.energy}/${p.maxEnergy + (p.powers.extraEnergy || 0)}`, x + 16, y + 7, { size: 14, color: '#1a1206', align: 'center', weight: '700', font: FONT.mono });
+  text(ctx, `${p.energy}`, x + 16, y + 7, { size: 15, color: '#1a1206', align: 'center', weight: '700', font: FONT.mono });
+  // the exact energy grant, and every gain on top of it (chain, cards), never a stale maximum
+  text(ctx, p.energyGained > 0 ? `${p.turnEnergy}+${p.energyGained}` : `OF ${p.turnEnergy}`, x + 16, y + 26, { size: 8, color: p.energyGained > 0 ? PALETTE.tealBright : PALETTE.boneDim, align: 'center', font: FONT.mono });
 
   // Block
   ctx.fillStyle = PALETTE.block;
@@ -141,29 +143,33 @@ export function drawCombatHud(ctx, combat, run) {
   ctx.fill();
   text(ctx, `${p.block}`, x + 62, y + 5, { size: 13, color: '#0d1420', align: 'center', weight: '700', font: FONT.mono });
 
-  // Burden gauge
+  // Burden gauge: the segment width shrinks so the gauge and its exact count always fit the panel
   text(ctx, 'BURDEN', x + 96, y - 8, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
   const segments = p.burdenCap;
+  const segW = Math.min(12, Math.max(7, Math.floor(150 / segments)));
   for (let i = 0; i < segments; i += 1) {
     const filled = i < p.burden;
     const crush = i >= COMBAT.crushAt;
     ctx.fillStyle = filled ? (crush ? PALETTE.burdenHot : PALETTE.burden) : PALETTE.stoneLight;
-    ctx.fillRect(x + 96 + i * 12, y - 1, 9, 12);
+    ctx.fillRect(x + 96 + i * segW, y - 1, segW - 3, 12);
     if (crush) {
       ctx.strokeStyle = filled ? PALETTE.bloodBright : PALETTE.blood;
-      ctx.strokeRect(x + 96.5 + i * 12, y - 0.5, 8, 11);
+      ctx.strokeRect(x + 96.5 + i * segW, y - 0.5, segW - 4, 11);
     }
   }
-  text(ctx, `${p.burden}/${p.burdenCap}`, x + 96 + segments * 12 + 6, y + 9, { size: 11, color: p.burden >= COMBAT.crushAt ? PALETTE.bloodBright : PALETTE.bone, font: FONT.mono });
-  if (p.burden >= COMBAT.crushAt) text(ctx, 'CRUSH', x + 96, y + 22, { size: 9, color: PALETTE.bloodBright, font: FONT.mono, weight: '700' });
+  text(ctx, `${p.burden}/${p.burdenCap}`, x + 96 + segments * segW + 6, y + 9, { size: 11, color: p.burden >= COMBAT.crushAt ? PALETTE.bloodBright : PALETTE.bone, font: FONT.mono });
+  // the exact crush line, marked on the gauge and spelled out under it
+  ctx.fillStyle = PALETTE.bloodBright;
+  ctx.fillRect(x + 96 + COMBAT.crushAt * segW - 2, y - 5, 1.5, 20);
+  text(ctx, p.burden >= COMBAT.crushAt ? `CRUSH AT ${COMBAT.crushAt} · -${COMBAT.crushEnergyLoss} ENERGY -${COMBAT.crushDamage} HP` : `CRUSH AT ${COMBAT.crushAt}`, x + 96, y + 22, { size: 9, color: p.burden >= COMBAT.crushAt ? PALETTE.bloodBright : PALETTE.boneDim, font: FONT.mono, weight: '700' });
 
   // Statuses
   const STATUS_NAMES = { resolve: 'RESOLVE', ballast: 'BALLAST', regen: 'REGEN', thorns: 'THORNS', vulnerable: 'VULN', weak: 'WEAK', frail: 'FRAIL' };
   const statuses = Object.entries(p.statuses).filter(([, value]) => value > 0);
   let sx = x;
   for (const [key, value] of statuses) {
-    pill(ctx, sx, y + 26, 62, 14, key === 'resolve' ? 'rgba(79,158,154,0.35)' : PALETTE.stoneLight);
-    text(ctx, `${STATUS_NAMES[key] || key.toUpperCase()} ${value}`, sx + 31, y + 36, { size: 8, color: key === 'resolve' ? PALETTE.teal : PALETTE.bone, align: 'center', font: FONT.mono });
+    pill(ctx, sx, y + 36, 62, 14, key === 'resolve' ? 'rgba(79,158,154,0.35)' : PALETTE.stoneLight);
+    text(ctx, `${STATUS_NAMES[key] || key.toUpperCase()} ${value}`, sx + 31, y + 46, { size: 8, color: key === 'resolve' ? PALETTE.teal : PALETTE.bone, align: 'center', font: FONT.mono });
     sx += 66;
   }
 
@@ -176,17 +182,18 @@ export function drawCombatHud(ctx, combat, run) {
   text(ctx, `TURN ${combat.turn}`, px, y - 24, { size: 11, color: PALETTE.gold, align: 'right', font: FONT.mono });
   // the chain: cards played this turn, and exactly when the next payoff lands
   const nextPayoff = Math.ceil((combat.chain + 1) / 3) * 3;
-  text(ctx, `CHAIN ${combat.chain}`, x, y + 58, { size: 11, color: combat.chain > 0 ? PALETTE.tealBright : PALETTE.boneDim, font: FONT.mono, weight: '700' });
-  text(ctx, `· +1 ENERGY AT ${nextPayoff}`, x + 58, y + 58, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+  text(ctx, `CHAIN ${combat.chain}`, x, y + 68, { size: 11, color: combat.chain > 0 ? PALETTE.tealBright : PALETTE.boneDim, font: FONT.mono, weight: '700' });
+  text(ctx, `· +1 ENERGY AT ${nextPayoff}`, x + 58, y + 68, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
 }
 
 /** Enemy intent chips, drawn above each enemy by the renderer. */
 export function drawIntent(ctx, enemy, combat, x, y) {
   const intent = intentOf(enemy, combat);
   const color = intent.kind === 'attack' ? PALETTE.intentAttack : intent.kind === 'defend' ? PALETTE.intentDefend : intent.kind === 'buff' ? PALETTE.intentBuff : intent.kind === 'debuff' ? PALETTE.intentDebuff : PALETTE.intentUnknown;
+  const w = intent.kind === 'attack' ? 92 : 76;
   ctx.fillStyle = 'rgba(10,8,16,0.9)';
   ctx.beginPath();
-  ctx.roundRect(x - 34, y - 20, 68, 40, 5);
+  ctx.roundRect(x - w / 2, y - 22, w, 44, 5);
   ctx.fill();
   ctx.strokeStyle = color;
   ctx.lineWidth = 1.5;
@@ -195,27 +202,27 @@ export function drawIntent(ctx, enemy, combat, x, y) {
   ctx.fillStyle = color;
   if (intent.kind === 'attack') {
     ctx.beginPath();
-    ctx.moveTo(x - 16, y - 2);
-    ctx.lineTo(x - 8, y - 9);
-    ctx.lineTo(x - 8, y + 5);
+    ctx.moveTo(x - 30, y - 4);
+    ctx.lineTo(x - 20, y - 12);
+    ctx.lineTo(x - 20, y + 4);
     ctx.closePath();
     ctx.fill();
   } else if (intent.kind === 'defend') {
-    ctx.fillRect(x - 17, y - 8, 9, 12);
+    ctx.fillRect(x - 24, y - 10, 9, 12);
   } else {
     ctx.beginPath();
-    ctx.arc(x - 12, y - 2, 5, 0, Math.PI * 2);
+    ctx.arc(x - 19, y - 4, 5, 0, Math.PI * 2);
     ctx.fill();
   }
-  text(ctx, intent.label, x + 8, y - 2, { size: 12, color, align: 'center', weight: '700', font: FONT.mono });
-  text(ctx, intent.detail, x, y + 12, { size: 9, color: PALETTE.bone, align: 'center', font: FONT.mono, maxWidth: 60 });
+  text(ctx, intent.label, x + 10, y - 5, { size: 12, color, align: 'center', weight: '700', font: FONT.mono });
+  text(ctx, intent.detail, x, y + 12, { size: 9, color: PALETTE.bone, align: 'center', font: FONT.mono, maxWidth: w - 10 });
 }
 
 /** The combat log, in the left column under the status panel and the chain, clear of the hand. */
 export function drawLog(ctx, lines) {
   const shown = lines.slice(-5);
-  text(ctx, 'LOG', 18, 178, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
-  let y = 194;
+  text(ctx, 'LOG', 18, 196, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+  let y = 212;
   for (const line of shown) {
     text(ctx, line.length > 50 ? `${line.slice(0, 49)}\u2026` : line, 18, y, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
     y += 12;
@@ -225,8 +232,8 @@ export function drawLog(ctx, lines) {
 /** The named relic tray: every relic that is working for you, by name, in the free right column. */
 export function drawRelicTray(ctx, run, x, y) {
   const shown = run.relics.slice(0, 12);
-  text(ctx, `RELICS ${run.relics.length}`, x, y, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
-  let ry = y + 16;
+  text(ctx, `RELICS ${run.relics.length}`, x, y, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+  let ry = y + 18;
   for (const id of shown) {
     const relic = RELIC_BY_ID.get(id);
     const color = relic && relic.rarity === 'boss' ? PALETTE.goldBright : relic && relic.rarity === 'rare' ? PALETTE.violetBright : PALETTE.bone;
@@ -238,8 +245,8 @@ export function drawRelicTray(ctx, run, x, y) {
     ctx.lineTo(x, ry - 2);
     ctx.closePath();
     ctx.fill();
-    text(ctx, (relic ? relic.name : id).toUpperCase(), x + 16, ry, { size: 9, color, font: FONT.mono });
-    ry += 15;
+    text(ctx, (relic ? relic.name : id).toUpperCase(), x + 16, ry, { size: 10, color, font: FONT.mono });
+    ry += 16;
   }
   if (run.relics.length > shown.length) text(ctx, `+${run.relics.length - shown.length} MORE`, x + 16, ry, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
 }

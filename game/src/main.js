@@ -245,6 +245,7 @@ function frame(t) {
   state.time = t / 1000;
   state.hover = input.hover;
   state.selectedTarget = selectedCard !== null && state.run.combat ? (firstAlive(state.run.combat) ? firstAlive(state.run.combat).slot : null) : null;
+  state.selectedCard = selectedCard;
   draw(ctx, state);
   input.setRegions(state.regions);
   requestAnimationFrame(frame);
