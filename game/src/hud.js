@@ -1,0 +1,234 @@
+// The HUD: every number the player needs, laid out densely around the playfield.
+// Top bar: HP, gold, floor, seed, deck size, relics, potions. Combat adds energy, Burden
+// with its crush threshold, block, the hand count, draw/discard counts, enemy intents and
+// the log. The HUD draws in fixed slots so nothing overlaps at any size.
+
+import { PALETTE, FONT, FIELD, MAP, TITLE, COMBAT, ORDER_COLORS } from './config.js';
+import { RELIC_BY_ID } from './relics.js';
+import { intentOf } from './combat.js';
+
+function text(ctx, value, x, y, { size = 14, color = PALETTE.bone, font = FONT.body, align = 'left', weight = '400', baseline = 'alphabetic' } = {}) {
+  ctx.font = `${weight} ${size}px ${font}`;
+  ctx.fillStyle = color;
+  ctx.textAlign = align;
+  ctx.textBaseline = baseline;
+  ctx.fillText(value, x, y);
+}
+
+function bar(ctx, x, y, w, h, value, max, fill, back = PALETTE.stone) {
+  ctx.fillStyle = back;
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = fill;
+  ctx.fillRect(x, y, Math.max(0, Math.min(1, value / max)) * w, h);
+  ctx.strokeStyle = PALETTE.stoneEdge;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+
+function pill(ctx, x, y, w, h, color, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, h / 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Top status bar, shared by every screen. */
+export function drawTopBar(ctx, run, screen) {
+  ctx.fillStyle = '#100d18';
+  ctx.fillRect(0, 0, FIELD.width, 52);
+  ctx.fillStyle = PALETTE.stoneEdge;
+  ctx.fillRect(0, 52, FIELD.width, 1);
+
+  // HP
+  text(ctx, 'HP', 18, 22, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+  bar(ctx, 18, 28, 148, 12, run.hp, run.maxHp, PALETTE.hpBright);
+  text(ctx, `${run.hp}/${run.maxHp}`, 172, 39, { size: 13, color: PALETTE.bone, weight: '600', font: FONT.mono });
+
+  // Gold
+  ctx.fillStyle = PALETTE.gold;
+  ctx.beginPath();
+  ctx.arc(250, 33, 7, 0, Math.PI * 2);
+  ctx.fill();
+  text(ctx, `${run.gold}`, 262, 39, { size: 13, color: PALETTE.goldBright, weight: '600', font: FONT.mono });
+  text(ctx, 'GOLD', 250, 18, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+
+  // Floor
+  text(ctx, 'FLOOR', 340, 18, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+  text(ctx, `${Math.max(1, run.floor)}/${MAP.floors}`, 340, 39, { size: 13, color: PALETTE.bone, weight: '600', font: FONT.mono });
+
+  // Seed
+  text(ctx, 'SEED', 430, 18, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+  text(ctx, `${run.seed}`, 430, 39, { size: 13, color: PALETTE.bone, font: FONT.mono });
+
+  // Deck
+  text(ctx, 'DECK', 540, 18, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+  text(ctx, `${run.deck.length}`, 540, 39, { size: 13, color: PALETTE.bone, weight: '600', font: FONT.mono });
+
+  // Relics
+  text(ctx, 'RELICS', 620, 18, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+  const relicStart = 618;
+  const maxRelics = 12;
+  run.relics.slice(0, maxRelics).forEach((id, index) => {
+    const relic = RELIC_BY_ID.get(id);
+    const x = relicStart + index * 26;
+    ctx.fillStyle = relic && relic.rarity === 'boss' ? PALETTE.gold : PALETTE.stoneLight;
+    ctx.beginPath();
+    ctx.roundRect(x, 26, 22, 20, 4);
+    ctx.fill();
+    ctx.strokeStyle = relic && relic.rarity === 'boss' ? PALETTE.goldBright : PALETTE.stoneEdge;
+    ctx.stroke();
+    text(ctx, (relic ? relic.name : id).slice(0, 1), x + 11, 41, { size: 11, color: PALETTE.bone, align: 'center', weight: '700' });
+  });
+  if (run.relics.length > maxRelics) text(ctx, `+${run.relics.length - maxRelics}`, relicStart + maxRelics * 26, 41, { size: 11, color: PALETTE.boneDim, font: FONT.mono });
+
+  // Potions
+  const potionX = 1000;
+  text(ctx, 'POTIONS', potionX, 18, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+  for (let i = 0; i < 3; i += 1) {
+    const id = run.potions[i];
+    const x = potionX + i * 30;
+    ctx.beginPath();
+    ctx.roundRect(x, 26, 24, 20, 6);
+    ctx.fillStyle = id ? PALETTE.violetBright : PALETTE.stone;
+    ctx.globalAlpha = id ? 0.9 : 0.5;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = PALETTE.stoneEdge;
+    ctx.stroke();
+  }
+
+  // Title mark, right
+  text(ctx, 'MAUSOLEUM', FIELD.width - 18, 24, { size: 13, color: PALETTE.gold, align: 'right', font: FONT.display, weight: '700' });
+  text(ctx, 'OF WEIGHT', FIELD.width - 18, 40, { size: 10, color: PALETTE.boneDim, align: 'right', font: FONT.mono });
+}
+
+
+/** Combat HUD: energy, Burden, block, piles, and the enemy intents. */
+export function drawCombatHud(ctx, combat, run) {
+  const p = combat.player;
+  // Left: player status
+  const x = 18;
+  const y = 100;
+  ctx.fillStyle = 'rgba(16,13,24,0.86)';
+  ctx.beginPath();
+  ctx.roundRect(x - 6, y - 26, 300, 74, 6);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.stoneEdge;
+  ctx.stroke();
+
+  // Energy orb
+  ctx.fillStyle = PALETTE.energy;
+  ctx.beginPath();
+  ctx.arc(x + 16, y + 2, 15, 0, Math.PI * 2);
+  ctx.fill();
+  text(ctx, `${p.energy}/${p.maxEnergy + (p.powers.extraEnergy || 0)}`, x + 16, y + 7, { size: 14, color: '#1a1206', align: 'center', weight: '700', font: FONT.mono });
+
+  // Block
+  ctx.fillStyle = PALETTE.block;
+  ctx.beginPath();
+  ctx.moveTo(x + 62, y - 14);
+  ctx.lineTo(x + 78, y - 8);
+  ctx.lineTo(x + 78, y + 8);
+  ctx.lineTo(x + 62, y + 16);
+  ctx.lineTo(x + 46, y + 8);
+  ctx.lineTo(x + 46, y - 8);
+  ctx.closePath();
+  ctx.fill();
+  text(ctx, `${p.block}`, x + 62, y + 5, { size: 13, color: '#0d1420', align: 'center', weight: '700', font: FONT.mono });
+
+  // Burden gauge
+  text(ctx, 'BURDEN', x + 96, y - 8, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+  const segments = p.burdenCap;
+  for (let i = 0; i < segments; i += 1) {
+    const filled = i < p.burden;
+    const crush = i >= COMBAT.crushAt;
+    ctx.fillStyle = filled ? (crush ? PALETTE.burdenHot : PALETTE.burden) : PALETTE.stoneLight;
+    ctx.fillRect(x + 96 + i * 12, y - 1, 9, 12);
+    if (crush) {
+      ctx.strokeStyle = filled ? PALETTE.bloodBright : PALETTE.blood;
+      ctx.strokeRect(x + 96.5 + i * 12, y - 0.5, 8, 11);
+    }
+  }
+  text(ctx, `${p.burden}/${p.burdenCap}`, x + 96 + segments * 12 + 6, y + 9, { size: 11, color: p.burden >= COMBAT.crushAt ? PALETTE.bloodBright : PALETTE.bone, font: FONT.mono });
+  if (p.burden >= COMBAT.crushAt) text(ctx, 'CRUSH', x + 96, y + 22, { size: 9, color: PALETTE.bloodBright, font: FONT.mono, weight: '700' });
+
+  // Statuses
+  const statuses = Object.entries(p.statuses).filter(([, value]) => value > 0);
+  let sx = x;
+  for (const [key, value] of statuses) {
+    pill(ctx, sx, y + 26, 54, 14, PALETTE.stoneLight);
+    text(ctx, `${key.slice(0, 5)} ${value}`, sx + 27, y + 36, { size: 9, color: PALETTE.bone, align: 'center', font: FONT.mono });
+    sx += 58;
+  }
+
+  // Right: piles
+  const px = FIELD.width - 18;
+  text(ctx, `DRAW ${combat.drawPile.length}`, px, y - 8, { size: 11, color: PALETTE.boneDim, align: 'right', font: FONT.mono });
+  text(ctx, `DISCARD ${combat.discardPile.length}`, px, y + 8, { size: 11, color: PALETTE.boneDim, align: 'right', font: FONT.mono });
+  text(ctx, `HAND ${combat.hand.length}`, px, y + 24, { size: 11, color: PALETTE.boneDim, align: 'right', font: FONT.mono });
+  text(ctx, `EXHAUST ${combat.exhaustPile.length}`, px, y + 40, { size: 11, color: PALETTE.boneDim, align: 'right', font: FONT.mono });
+  text(ctx, `TURN ${combat.turn}`, px, y - 24, { size: 11, color: PALETTE.gold, align: 'right', font: FONT.mono });
+}
+
+/** Enemy intent chips, drawn above each enemy by the renderer. */
+export function drawIntent(ctx, enemy, combat, x, y) {
+  const intent = intentOf(enemy, combat);
+  const color = intent.kind === 'attack' ? PALETTE.intentAttack : intent.kind === 'defend' ? PALETTE.intentDefend : intent.kind === 'buff' ? PALETTE.intentBuff : intent.kind === 'debuff' ? PALETTE.intentDebuff : PALETTE.intentUnknown;
+  ctx.fillStyle = 'rgba(10,8,16,0.9)';
+  ctx.beginPath();
+  ctx.roundRect(x - 26, y - 16, 52, 30, 5);
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // intent glyph
+  ctx.fillStyle = color;
+  if (intent.kind === 'attack') {
+    ctx.beginPath();
+    ctx.moveTo(x - 16, y - 2);
+    ctx.lineTo(x - 8, y - 9);
+    ctx.lineTo(x - 8, y + 5);
+    ctx.closePath();
+    ctx.fill();
+  } else if (intent.kind === 'defend') {
+    ctx.fillRect(x - 17, y - 8, 9, 12);
+  } else {
+    ctx.beginPath();
+    ctx.arc(x - 12, y - 2, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  text(ctx, intent.label, x + 8, y + 1, { size: 12, color, align: 'center', weight: '700', font: FONT.mono });
+  text(ctx, intent.detail, x, y + 11, { size: 8, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+}
+
+/** The combat log, bottom-left of the field. */
+export function drawLog(ctx, lines) {
+  const shown = lines.slice(-5);
+  let y = FIELD.height - 12;
+  for (let i = shown.length - 1; i >= 0; i -= 1) {
+    text(ctx, shown[i], 340, y, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+    y -= 13;
+  }
+}
+
+/** A thin progress ribbon of the whole descent across the bottom of the map screen. */
+export function drawDescentRibbon(ctx, run) {
+  const y = FIELD.height - 34;
+  const w = FIELD.width - 80;
+  const x = 40;
+  ctx.fillStyle = PALETTE.stone;
+  ctx.fillRect(x, y, w, 6);
+  for (let floor = 1; floor <= MAP.floors; floor += 1) {
+    const fx = x + ((floor - 1) / (MAP.floors - 1)) * w;
+    const reached = floor <= Math.max(1, run.floor);
+    ctx.fillStyle = floor === MAP.bossFloor ? PALETTE.gold : reached ? PALETTE.bone : PALETTE.stoneEdge;
+    ctx.beginPath();
+    ctx.arc(fx, y + 3, floor === MAP.bossFloor ? 5 : 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  text(ctx, 'ENTRY', x, y - 8, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+  text(ctx, 'THE WEIGHT', x + w, y - 8, { size: 9, color: PALETTE.gold, align: 'right', font: FONT.mono });
+}

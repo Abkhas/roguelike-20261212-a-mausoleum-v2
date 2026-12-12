@@ -1,0 +1,765 @@
+// The renderer: draws every screen onto the 1280x720 field. Each screen is a function;
+// `draw(state)` picks one. No screen reads the mouse or keyboard -- input.js does that and
+// stores hit regions in `state.regions`, which the renderer fills as it draws.
+
+import { FIELD, PALETTE, FONT, ORDER_COLORS, ORDER_NAMES, ROOM, MAP, TITLE, SUBTITLE, COMBAT } from './config.js';
+import { RELIC_BY_ID } from './relics.js';
+import { CARD_BY_ID } from './cards.js';
+import { ENEMY_BY_ID } from './enemies.js';
+import { drawTopBar, drawCombatHud, drawIntent, drawLog, drawDescentRibbon } from './hud.js';
+import { intentOf } from './combat.js';
+
+const region = (state, id, x, y, w, h, data = {}) => {
+  state.regions.push({ id, x, y, w, h, ...data });
+};
+
+function text(ctx, value, x, y, { size = 14, color = PALETTE.bone, font = FONT.body, align = 'left', weight = '400', baseline = 'alphabetic', alpha = 1 } = {}) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = `${weight} ${size}px ${font}`;
+  ctx.fillStyle = color;
+  ctx.textAlign = align;
+  ctx.textBaseline = baseline;
+  ctx.fillText(value, x, y);
+  ctx.restore();
+}
+
+function wrap(ctx, value, x, y, maxWidth, lineHeight, opts = {}) {
+  const words = value.split(' ');
+  let line = '';
+  let cy = y;
+  ctx.font = `${opts.weight || '400'} ${opts.size || 14}px ${opts.font || FONT.body}`;
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      text(ctx, line, x, cy, opts);
+      line = word;
+      cy += lineHeight;
+    } else {
+      line = test;
+    }
+  }
+  if (line) text(ctx, line, x, cy, opts);
+  return cy + lineHeight;
+}
+
+function button(ctx, state, id, label, x, y, w, h, { color = PALETTE.gold, fill = 'rgba(24,20,32,0.9)', size = 15, disabled = false, data = {} } = {}) {
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 5);
+  ctx.fill();
+  ctx.strokeStyle = disabled ? PALETTE.stoneEdge : color;
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  text(ctx, label, x + w / 2, y + h / 2 + size * 0.35, { size, color: disabled ? PALETTE.ash : color, align: 'center', weight: '600' });
+  if (!disabled) region(state, id, x, y, w, h, data);
+}
+
+function panel(ctx, x, y, w, h, { fill = 'rgba(20,17,28,0.92)', edge = PALETTE.stoneEdge } = {}) {
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fill();
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function background(ctx, t) {
+  const g = ctx.createLinearGradient(0, 0, 0, FIELD.height);
+  g.addColorStop(0, '#0b0a12');
+  g.addColorStop(0.55, '#0d0b14');
+  g.addColorStop(1, '#120e17');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+  // faint vault lines
+  ctx.strokeStyle = 'rgba(58,51,72,0.28)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 9; i += 1) {
+    const x = 120 + i * 130;
+    ctx.beginPath();
+    ctx.moveTo(x, 60);
+    ctx.lineTo(x, FIELD.height);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 6; i += 1) {
+    const y = 120 + i * 100;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(FIELD.width, y);
+    ctx.stroke();
+  }
+  // candle glow
+  const glow = ctx.createRadialGradient(640, 300, 40, 640, 300, 520);
+  glow.addColorStop(0, 'rgba(216,168,79,0.05)');
+  glow.addColorStop(1, 'rgba(216,168,79,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+}
+
+// ---------------------------------------------------------------- title
+
+function drawTitle(ctx, state) {
+  background(ctx, state.time);
+  const cx = FIELD.width / 2;
+  text(ctx, 'MAUSOLEUM', cx, 200, { size: 76, color: PALETTE.bone, align: 'center', font: FONT.display, weight: '700' });
+  text(ctx, 'OF WEIGHT', cx, 268, { size: 46, color: PALETTE.gold, align: 'center', font: FONT.display, weight: '400' });
+  text(ctx, SUBTITLE, cx, 304, { size: 15, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+
+  // hanging plumb
+  const swing = Math.sin(state.time * 0.9) * 0.18;
+  const px = cx + 380;
+  ctx.strokeStyle = PALETTE.boneDim;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(px, 0);
+  ctx.lineTo(px + Math.sin(swing) * 180, 300);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.gold;
+  ctx.beginPath();
+  ctx.moveTo(px + Math.sin(swing) * 180 - 12, 300);
+  ctx.lineTo(px + Math.sin(swing) * 180 + 12, 300);
+  ctx.lineTo(px + Math.sin(swing) * 180, 340);
+  ctx.closePath();
+  ctx.fill();
+
+  button(ctx, state, 'start', 'BEGIN THE DESCENT', cx - 150, 380, 300, 52, { size: 18 });
+  button(ctx, state, 'codex', 'CODEX', cx - 150, 446, 145, 44, { color: PALETTE.boneDim });
+  button(ctx, state, 'help', 'HOW TO PLAY', cx + 5, 446, 145, 44, { color: PALETTE.boneDim });
+
+  text(ctx, '144 CARDS · 40 RELICS · 40 ENEMIES · 24 CHAMBERS', cx, 540, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, '24 FLOORS · ONE BOSS · THE WEIGHT', cx, 562, { size: 12, color: PALETTE.gold, align: 'center', font: FONT.mono });
+  text(ctx, 'the descent only goes up', cx, 650, { size: 11, color: PALETTE.ash, align: 'center', font: FONT.mono });
+}
+
+// ---------------------------------------------------------------- map
+
+function drawMap(ctx, state) {
+  const run = state.run;
+  background(ctx, state.time);
+  drawTopBar(ctx, run, 'map');
+  const map = run.map;
+  const left = 120;
+  const right = FIELD.width - 120;
+  const bottom = 610;
+  const top = 110;
+  const floorGap = (bottom - top) / (MAP.floors - 1);
+  const colX = (col) => left + (col / 4) * (right - left);
+
+  const pos = (node) => ({ x: colX(node.col), y: bottom - (node.floor - 1) * floorGap });
+
+  // edges
+  for (const node of map.nodes.values()) {
+    const from = pos(node);
+    for (const edgeId of node.edges) {
+      const target = map.nodes.get(edgeId);
+      const to = pos(target);
+      const active = run.reachable.includes(edgeId) && run.currentNodeId === node.id;
+      ctx.strokeStyle = active ? PALETTE.gold : 'rgba(90,82,106,0.45)';
+      ctx.lineWidth = active ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+    }
+  }
+
+  // nodes
+  for (const node of map.nodes.values()) {
+    const { x, y } = pos(node);
+    const info = ROOM[node.type];
+    const reachable = run.reachable.includes(node.id);
+    const here = run.currentNodeId === node.id;
+    const visited = node.visited;
+    const r = node.type === 'boss' ? 17 : node.type === 'elite' ? 12 : 9;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = visited ? '#2a2434' : reachable ? info.color : '#1d1926';
+    ctx.fill();
+    ctx.strokeStyle = here ? PALETTE.goldBright : reachable ? PALETTE.bone : 'rgba(90,82,106,0.5)';
+    ctx.lineWidth = here ? 2.5 : reachable ? 1.6 : 1;
+    ctx.stroke();
+    if (node.type === 'boss') {
+      ctx.fillStyle = PALETTE.gold;
+      text(ctx, 'W', x, y + 6, { size: 16, color: '#1a1206', align: 'center', weight: '700', font: FONT.display });
+    }
+    if (node.type === 'rest') {
+      ctx.fillStyle = PALETTE.teal;
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (node.type === 'shop') {
+      ctx.fillStyle = PALETTE.goldBright;
+      ctx.fillRect(x - 3, y - 3, 6, 6);
+    }
+    if (node.type === 'event') {
+      ctx.strokeStyle = PALETTE.violetBright;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 4);
+      ctx.lineTo(x + 4, y);
+      ctx.lineTo(x, y + 4);
+      ctx.lineTo(x - 4, y);
+      ctx.closePath();
+      ctx.stroke();
+    }
+    if (node.type === 'elite') {
+      ctx.fillStyle = PALETTE.bloodBright;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 4);
+      ctx.lineTo(x + 4, y + 3);
+      ctx.lineTo(x - 4, y + 3);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (reachable) region(state, 'node', x - 14, y - 14, 28, 28, { nodeId: node.id });
+  }
+
+  // floor labels
+  for (let floor = 1; floor <= MAP.floors; floor += 4) {
+    const y = bottom - (floor - 1) * floorGap;
+    text(ctx, `${floor}`, 92, y + 4, { size: 10, color: PALETTE.ash, align: 'right', font: FONT.mono });
+  }
+
+  // legend
+  const legend = [['battle', 'VIGIL'], ['elite', 'CHAPEL'], ['event', 'LEDGER'], ['shop', 'RELICS'], ['rest', 'REST'], ['boss', 'THE WEIGHT']];
+  let lx = 120;
+  for (const [type, label] of legend) {
+    ctx.fillStyle = ROOM[type].color;
+    ctx.beginPath();
+    ctx.arc(lx, 84, 5, 0, Math.PI * 2);
+    ctx.fill();
+    text(ctx, label, lx + 10, 88, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+    lx += 132;
+  }
+
+  drawDescentRibbon(ctx, run);
+  text(ctx, run.reachable.length ? 'CHOOSE A PATH UP' : 'THE TOP', FIELD.width / 2, 645, { size: 12, color: PALETTE.gold, align: 'center', font: FONT.mono });
+
+  if (run.chamber && state.screen === 'map') {
+    panel(ctx, 900, 70, 340, 54);
+    text(ctx, run.chamber.name, 916, 92, { size: 14, color: PALETTE.bone, weight: '600' });
+    text(ctx, ROOM[run.map.nodes.get(run.currentNodeId) ? run.map.nodes.get(run.currentNodeId).type : 'battle'].name, 916, 110, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+  }
+}
+
+// ---------------------------------------------------------------- card
+
+function cardFrame(ctx, state, card, x, y, w, h, { playable = true, hover = false, price = null, onClick = null, dim = false } = {}) {
+  const order = ORDER_COLORS[card.order] || ORDER_COLORS.neutral;
+  ctx.save();
+  if (dim) ctx.globalAlpha = 0.5;
+  ctx.fillStyle = hover ? '#241f2e' : '#191520';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fill();
+  ctx.strokeStyle = hover && playable ? PALETTE.goldBright : order;
+  ctx.lineWidth = hover ? 2.2 : 1.4;
+  ctx.stroke();
+  // header strip
+  ctx.fillStyle = order;
+  ctx.globalAlpha = (dim ? 0.5 : 1) * 0.85;
+  ctx.beginPath();
+  ctx.roundRect(x + 1, y + 1, w - 2, 26, { tl: 7, tr: 7, bl: 0, br: 0 });
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  text(ctx, card.name, x + 31, y + 18, { size: 12, color: '#f2ecdd', weight: '700' });
+  // cost
+  ctx.fillStyle = '#0e0c14';
+  ctx.beginPath();
+  ctx.arc(x + 16, y + 14, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.stroke();
+  text(ctx, `${card.cost}`, x + 16, y + 19, { size: 13, color: PALETTE.goldBright, align: 'center', weight: '700', font: FONT.mono });
+  // art well
+  ctx.fillStyle = 'rgba(10,8,16,0.7)';
+  ctx.fillRect(x + 8, y + 32, w - 16, 44);
+  ctx.strokeStyle = 'rgba(90,82,106,0.5)';
+  ctx.strokeRect(x + 8.5, y + 32.5, w - 17, 43);
+  // sigil
+  const cx = x + w / 2;
+  const cy = y + 54;
+  ctx.strokeStyle = order;
+  ctx.fillStyle = order;
+  ctx.lineWidth = 1.6;
+  if (card.type === 'attack') {
+    ctx.beginPath();
+    ctx.moveTo(cx - 12, cy + 9);
+    ctx.lineTo(cx + 12, cy - 9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + 12, cy - 9);
+    ctx.lineTo(cx + 4, cy - 9);
+    ctx.lineTo(cx + 12, cy - 1);
+    ctx.closePath();
+    ctx.fill();
+  } else if (card.type === 'skill') {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (card.type === 'power') {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      const px = cx + Math.cos(a) * 12;
+      const py = cy + Math.sin(a) * 12;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 11);
+    ctx.lineTo(cx + 8, cy);
+    ctx.lineTo(cx, cy + 11);
+    ctx.lineTo(cx - 8, cy);
+    ctx.closePath();
+    ctx.stroke();
+  }
+  // text
+  wrap(ctx, card.text, x + 9, y + 92, w - 18, 13, { size: 10.5, color: PALETTE.bone, font: FONT.body });
+  // footer
+  text(ctx, `${ORDER_NAMES[card.order] || ''}`, x + 9, y + h - 8, { size: 8, color: PALETTE.boneDim, font: FONT.mono });
+  text(ctx, card.upgraded ? 'UPGRADED' : '', x + w - 9, y + h - 8, { size: 8, color: PALETTE.gold, align: 'right', font: FONT.mono });
+  if (card.weight) {
+    ctx.fillStyle = PALETTE.burden;
+    for (let i = 0; i < Math.min(card.weight, 3); i += 1) {
+      ctx.beginPath();
+      ctx.arc(x + w - 12 - i * 7, y + 8, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (price !== null) {
+    text(ctx, `${price}g`, x + w / 2, y + h + 14, { size: 11, color: PALETTE.goldBright, align: 'center', font: FONT.mono, weight: '600' });
+  }
+  ctx.restore();
+  if (onClick && playable) region(state, onClick, x, y, w, h);
+}
+
+// ---------------------------------------------------------------- combat
+
+function drawEnemy(ctx, state, enemy, x, y, scale = 1) {
+  const combat = state.run.combat;
+  const hue = enemy.def.hue;
+  const size = 54 * scale;
+  // body
+  ctx.save();
+  ctx.translate(x, y);
+  if (enemy.dead) {
+    ctx.globalAlpha = 0.25;
+  }
+  const bob = Math.sin(state.time * 2 + enemy.slot) * 3;
+  ctx.translate(0, bob);
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath();
+  ctx.ellipse(0, size * 0.9, size * 0.7, size * 0.16, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // skull-ish body
+  ctx.fillStyle = '#141019';
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.45, size * 0.7);
+  ctx.quadraticCurveTo(-size * 0.7, -size * 0.2, 0, -size * 0.75);
+  ctx.quadraticCurveTo(size * 0.7, -size * 0.2, size * 0.45, size * 0.7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = hue;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  // eyes
+  ctx.fillStyle = hue;
+  ctx.beginPath();
+  ctx.arc(-size * 0.17, -size * 0.18, size * 0.07, 0, Math.PI * 2);
+  ctx.arc(size * 0.17, -size * 0.18, size * 0.07, 0, Math.PI * 2);
+  ctx.fill();
+  // sigil-ish ribs
+  ctx.strokeStyle = hue;
+  ctx.globalAlpha *= 0.6;
+  for (let i = 0; i < 3; i += 1) {
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.3 + i * 2, size * 0.1 + i * 9);
+    ctx.quadraticCurveTo(0, size * 0.16 + i * 9, size * 0.3 - i * 2, size * 0.1 + i * 9);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // name
+  if (!enemy.def.boss) text(ctx, enemy.name, x, y - size - 22, { size: 12, color: enemy.dead ? PALETTE.ash : PALETTE.bone, align: 'center', weight: '600', font: FONT.body });
+  // hp bar
+  const w = enemy.def.boss ? 220 : 96;
+  ctx.fillStyle = PALETTE.stone;
+  ctx.fillRect(x - w / 2, y - size - 16, w, 8);
+  ctx.fillStyle = enemy.def.boss ? PALETTE.gold : PALETTE.hpBright;
+  ctx.fillRect(x - w / 2, y - size - 16, w * Math.max(0, enemy.hp / enemy.maxHp), 8);
+  ctx.strokeStyle = PALETTE.stoneEdge;
+  ctx.strokeRect(x - w / 2 + 0.5, y - size - 15.5, w - 1, 7);
+  text(ctx, `${enemy.hp}/${enemy.maxHp}`, x, y - size - 3, { size: 9, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  if (enemy.block > 0) {
+    text(ctx, `[${enemy.block}]`, x + w / 2 + 10, y - size - 10, { size: 10, color: PALETTE.blockBright, font: FONT.mono });
+  }
+  if (!enemy.dead) {
+    const intent = intentOf(enemy, combat);
+    drawIntent(ctx, enemy, combat, x, y - size - 48);
+    region(state, 'enemy', x - size, y - size * 1.2, size * 2, size * 2.2, { slot: enemy.slot });
+  }
+  // statuses
+  const statuses = Object.entries(enemy.statuses).filter(([, v]) => v > 0).slice(0, 4);
+  let sx = x - (statuses.length * 26) / 2;
+  for (const [key, value] of statuses) {
+    ctx.fillStyle = 'rgba(30,26,40,0.9)';
+    ctx.beginPath();
+    ctx.roundRect(sx, y + size * 0.8, 24, 12, 3);
+    ctx.fill();
+    text(ctx, `${key.slice(0, 3)}${value}`, sx + 12, y + size * 0.8 + 9, { size: 7, color: PALETTE.bone, align: 'center', font: FONT.mono });
+    sx += 26;
+  }
+}
+
+function drawCombat(ctx, state) {
+  const run = state.run;
+  const combat = run.combat;
+  background(ctx, state.time);
+  drawTopBar(ctx, run, 'combat');
+
+  // chamber name
+  if (run.chamber) text(ctx, run.chamber.name.toUpperCase(), FIELD.width / 2, 76, { size: 11, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  if (combat.kind === 'boss') {
+    text(ctx, 'THE SUMMIT', FIELD.width / 2, 94, { size: 11, color: PALETTE.gold, align: 'center', font: FONT.mono });
+    text(ctx, 'THE WEIGHT', FIELD.width / 2, 124, { size: 26, color: PALETTE.bone, align: 'center', font: FONT.display, weight: '700' });
+  }
+
+  // enemies
+  const alive = combat.enemies.filter((e) => !e.dead);
+  const layout = combat.enemies.length;
+  const boss = combat.enemies.some((e) => e.def.boss);
+  combat.enemies.forEach((enemy, index) => {
+    let x;
+    if (boss) x = FIELD.width / 2;
+    else if (layout === 1) x = FIELD.width / 2;
+    else if (layout === 2) x = FIELD.width / 2 + (index === 0 ? -180 : 180);
+    else x = FIELD.width / 2 + (index - 1) * 220;
+    const y = boss ? 300 : 270;
+    drawEnemy(ctx, state, enemy, x, y, boss ? 1.9 : layout > 2 ? 0.9 : 1.1);
+  });
+
+  // hand
+  const hand = combat.hand;
+  const cardW = 150;
+  const cardH = 196;
+  const gap = 12;
+  const total = hand.length * cardW + (hand.length - 1) * gap;
+  let hx = FIELD.width / 2 - total / 2;
+  const hy = 494;
+  hand.forEach((card, index) => {
+    const playable = card.cost <= combat.player.energy && card.type !== 'curse';
+    const isHover = state.hover && state.hover.id === `play:${index}`;
+    cardFrame(ctx, state, card, hx + index * (cardW + gap), hy - (isHover ? 18 : 0), cardW, cardH, {
+      playable,
+      hover: isHover,
+      dim: !playable,
+      onClick: 'play',
+    });
+    state.regions[state.regions.length - 1].data = { index };
+    state.regions[state.regions.length - 1].id = `play:${index}`;
+  });
+
+  // end turn
+  button(ctx, state, 'endturn', 'END TURN', FIELD.width - 196, 590, 178, 48, { color: PALETTE.gold, size: 15 });
+
+  // potions in combat
+  run.potions.forEach((id, index) => {
+    button(ctx, state, `potion:${index}`, id.toUpperCase(), 18 + index * 78, 650, 70, 26, { color: PALETTE.violetBright, size: 10 });
+  });
+
+  drawCombatHud(ctx, combat, run);
+  drawLog(ctx, combat.log);
+
+  // target highlight
+  if (state.selectedTarget) {
+    const enemy = combat.enemies.find((e) => e.slot === state.selectedTarget);
+    if (enemy) {
+      ctx.strokeStyle = PALETTE.goldBright;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 0, 0, 0);
+      ctx.stroke();
+      text(ctx, 'TARGET', 640, 150, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono });
+    }
+  }
+
+  if (combat.over) {
+    panel(ctx, 440, 180, 400, 180, { fill: 'rgba(12,10,18,0.96)', edge: combat.won ? PALETTE.gold : PALETTE.bloodBright });
+    text(ctx, combat.won ? 'THE HALL IS QUIET' : 'YOU ARE WEIGHED', 640, 240, { size: 24, color: combat.won ? PALETTE.gold : PALETTE.bloodBright, align: 'center', font: FONT.display, weight: '700' });
+    text(ctx, combat.won ? 'something in the dark nods' : 'the mausoleum keeps what it is given', 640, 268, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+    button(ctx, state, 'combat-continue', 'CONTINUE', 540, 300, 200, 40, { color: combat.won ? PALETTE.gold : PALETTE.bloodBright });
+  }
+}
+
+// ---------------------------------------------------------------- reward
+
+function drawReward(ctx, state) {
+  const run = state.run;
+  const reward = run.reward;
+  background(ctx, state.time);
+  drawTopBar(ctx, run, 'reward');
+  text(ctx, 'SPOILS', FIELD.width / 2, 110, { size: 30, color: PALETTE.gold, align: 'center', font: FONT.display, weight: '700' });
+  text(ctx, 'take what you can carry', FIELD.width / 2, 134, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  if (!reward) return;
+
+  let y = 170;
+  if (reward.gold && !reward.taken.gold) {
+    button(ctx, state, 'take:gold', `GOLD  +${reward.gold}`, FIELD.width / 2 - 220, y, 440, 40, { color: PALETTE.goldBright });
+    y += 52;
+  }
+  reward.relics.forEach((id, index) => {
+    const relic = RELIC_BY_ID.get(id);
+    if (!relic) return;
+    button(ctx, state, `take:relic:${index}`, `RELIC  ${relic.name.toUpperCase()}`, FIELD.width / 2 - 220, y, 440, 40, { color: PALETTE.violetBright });
+    text(ctx, relic.text, FIELD.width / 2, y + 56, { size: 10, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+    y += 70;
+  });
+  if (reward.potion && !reward.taken.potion) {
+    button(ctx, state, 'take:potion', `POTION  ${reward.potion.toUpperCase()}`, FIELD.width / 2 - 220, y, 440, 40, { color: PALETTE.tealBright });
+    y += 52;
+  }
+
+  // card choices
+  const cards = reward.cards;
+  if (cards.length) {
+    text(ctx, 'CHOOSE A CARD', FIELD.width / 2, y + 16, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+    const w = 168;
+    const h = 220;
+    const gap = 20;
+    const total = cards.length * w + (cards.length - 1) * gap;
+    let cx = FIELD.width / 2 - total / 2;
+    cards.forEach((card, index) => {
+      const isHover = state.hover && state.hover.id === `card:${index}`;
+      cardFrame(ctx, state, card, cx, y + 28 - (isHover ? 8 : 0), w, h, { hover: isHover, onClick: `card:${index}` });
+    });
+  }
+
+  button(ctx, state, 'skip', 'SKIP', FIELD.width / 2 - 70, 620, 140, 38, { color: PALETTE.boneDim });
+}
+
+// ---------------------------------------------------------------- shop
+
+function drawShop(ctx, state) {
+  const run = state.run;
+  background(ctx, state.time);
+  drawTopBar(ctx, run, 'shop');
+  const chamber = run.chamber;
+  text(ctx, chamber ? chamber.name.toUpperCase() : 'THE RELIQUARY', FIELD.width / 2, 100, { size: 24, color: PALETTE.gold, align: 'center', font: FONT.display, weight: '700' });
+  if (chamber) wrap(ctx, chamber.text, 180, 122, 920, 15, { size: 11, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  const shop = run.shop;
+  if (!shop) return;
+
+  // cards
+  shop.cards.forEach((entry, index) => {
+    const isHover = state.hover && state.hover.id === `buy:card:${index}`;
+    cardFrame(ctx, state, entry.card, 120 + index * 190, 190 - (isHover ? 6 : 0), 168, 210, {
+      price: entry.sold ? 'SOLD' : entry.price,
+      dim: entry.sold,
+      hover: isHover,
+      onClick: `buy:card:${index}`,
+    });
+  });
+
+  // relics
+  shop.relics.forEach((entry, index) => {
+    const x = 120 + index * 330;
+    const y = 450;
+    panel(ctx, x, y, 310, 70);
+    text(ctx, entry.relic.name, x + 14, y + 24, { size: 14, color: PALETTE.violetBright, weight: '600' });
+    wrap(ctx, entry.relic.text, x + 14, y + 40, 240, 12, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+    text(ctx, entry.sold ? 'SOLD' : `${entry.price}g`, x + 296, y + 42, { size: 13, color: entry.sold ? PALETTE.ash : PALETTE.goldBright, align: 'right', font: FONT.mono, weight: '600' });
+    if (!entry.sold) region(state, `buy:relic:${index}`, x, y, 310, 70);
+  });
+
+  // potions + removal
+  shop.potions.forEach((entry, index) => {
+    const x = 120 + index * 180;
+    const y = 540;
+    panel(ctx, x, y, 168, 46);
+    text(ctx, entry.id.toUpperCase(), x + 12, y + 21, { size: 12, color: PALETTE.tealBright, weight: '600' });
+    text(ctx, entry.sold ? 'SOLD' : `${entry.price}g`, x + 156, y + 28, { size: 12, color: PALETTE.goldBright, align: 'right', font: FONT.mono });
+    if (!entry.sold) region(state, `buy:potion:${index}`, x, y, 168, 46);
+  });
+  if (shop.removal) {
+    const x = 500;
+    const y = 540;
+    panel(ctx, x, y, 200, 46);
+    text(ctx, 'REMOVE A CARD', x + 12, y + 21, { size: 12, color: PALETTE.bloodBright, weight: '600' });
+    text(ctx, shop.removal.sold ? 'SOLD' : `${shop.removal.price}g`, x + 188, y + 28, { size: 12, color: PALETTE.goldBright, align: 'right', font: FONT.mono });
+    if (!shop.removal.sold) region(state, 'buy:remove', x, y, 200, 46);
+  }
+
+  button(ctx, state, 'shop-leave', 'LEAVE', FIELD.width - 200, 640, 170, 40, { color: PALETTE.boneDim });
+}
+
+// ---------------------------------------------------------------- rest
+
+function drawRest(ctx, state) {
+  const run = state.run;
+  background(ctx, state.time);
+  drawTopBar(ctx, run, 'rest');
+  const chamber = run.chamber;
+  text(ctx, chamber ? chamber.name.toUpperCase() : 'REST', FIELD.width / 2, 130, { size: 30, color: PALETTE.tealBright, align: 'center', font: FONT.display, weight: '700' });
+  if (chamber) wrap(ctx, chamber.text, 340, 158, 600, 17, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  const used = run.rest && run.rest.used;
+  button(ctx, state, 'rest:heal', `MEND  (+${Math.round(run.maxHp * 0.25)} HP)`, FIELD.width / 2 - 210, 260, 420, 52, { color: PALETTE.tealBright, disabled: used });
+  button(ctx, state, 'rest:upgrade', 'UPGRADE A CARD', FIELD.width / 2 - 210, 328, 420, 52, { color: PALETTE.gold, disabled: used });
+  button(ctx, state, 'rest:remove', 'REMOVE A CARD', FIELD.width / 2 - 210, 396, 420, 52, { color: PALETTE.bloodBright, disabled: used });
+  if (used) {
+    text(ctx, 'the stone settles', FIELD.width / 2, 490, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+    button(ctx, state, 'rest-leave', 'CONTINUE', FIELD.width / 2 - 100, 520, 200, 44, { color: PALETTE.gold });
+  }
+}
+
+// ---------------------------------------------------------------- event
+
+function drawEvent(ctx, state) {
+  const run = state.run;
+  background(ctx, state.time);
+  drawTopBar(ctx, run, 'event');
+  const event = run.event;
+  if (!event) return;
+  const chamber = event.chamber;
+  text(ctx, chamber.name.toUpperCase(), FIELD.width / 2, 120, { size: 28, color: PALETTE.violetBright, align: 'center', font: FONT.display, weight: '700' });
+  wrap(ctx, chamber.text, 300, 156, 680, 19, { size: 13, color: PALETTE.bone, align: 'center' });
+  if (!event.resolved) {
+    chamber.choices.forEach((choice, index) => {
+      button(ctx, state, `choice:${index}`, choice.label, FIELD.width / 2 - 260, 300 + index * 64, 520, 48, { color: PALETTE.violetBright, size: 14 });
+    });
+  } else {
+    panel(ctx, 340, 300, 600, 100);
+    wrap(ctx, event.result || '', 360, 330, 560, 18, { size: 13, color: PALETTE.bone, align: 'center' });
+    text(ctx, event.summary || '', 640, 380, { size: 11, color: PALETTE.gold, align: 'center', font: FONT.mono });
+    button(ctx, state, 'event-leave', 'CONTINUE', FIELD.width / 2 - 100, 430, 200, 44, { color: PALETTE.gold });
+  }
+}
+
+// ---------------------------------------------------------------- codex
+
+function drawCodex(ctx, state) {
+  const run = state.run;
+  const tab = state.codexTab || 'cards';
+  background(ctx, state.time);
+  drawTopBar(ctx, run, 'codex');
+  text(ctx, 'CODEX', 60, 96, { size: 28, color: PALETTE.gold, font: FONT.display, weight: '700' });
+  text(ctx, '248 entries', 60, 114, { size: 11, color: PALETTE.boneDim, font: FONT.mono });
+  const tabs = ['cards', 'relics', 'enemies', 'chambers'];
+  tabs.forEach((name, index) => {
+    const x = 200 + index * 130;
+    const active = tab === name;
+    button(ctx, state, `tab:${name}`, name.toUpperCase(), x, 74, 120, 34, { color: active ? PALETTE.gold : PALETTE.boneDim, fill: active ? 'rgba(40,32,20,0.9)' : 'rgba(20,17,28,0.9)', size: 11 });
+  });
+  const page = state.codexPage || 0;
+  const perPage = tab === 'cards' ? 24 : 28;
+  let list = [];
+  if (tab === 'cards') list = [...CARD_BY_ID.values()];
+  if (tab === 'relics') list = [...RELIC_BY_ID.values()];
+  if (tab === 'enemies') list = [...ENEMY_BY_ID.values()];
+  if (tab === 'chambers') list = state.chambers;
+  const pages = Math.max(1, Math.ceil(list.length / perPage));
+  const slice = list.slice(page * perPage, page * perPage + perPage);
+
+  if (tab === 'cards') {
+    slice.forEach((card, index) => {
+      const col = index % 8;
+      const row = Math.floor(index / 8);
+      cardFrame(ctx, state, card, 60 + col * 150, 150 + row * 186, 138, 172);
+    });
+  } else {
+    slice.forEach((entry, index) => {
+      const col = index % 2;
+      const row = Math.floor(index / 2);
+      const x = 60 + col * 600;
+      const y = 150 + row * 40;
+      const name = entry.name || entry.id;
+      const desc = tab === 'relics' ? entry.text : tab === 'enemies' ? `${entry.tier.toUpperCase()} · ${entry.hp[0]}-${entry.hp[1]} HP · ${entry.moves.length} moves` : entry.text;
+      text(ctx, name.toUpperCase(), x, y, { size: 12, color: tab === 'enemies' ? entry.hue : tab === 'relics' ? PALETTE.violetBright : PALETTE.bone, weight: '600' });
+      text(ctx, desc.slice(0, 96), x, y + 13, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+    });
+  }
+  button(ctx, state, 'codex-prev', '‹', 560, 660, 50, 36, { color: PALETTE.boneDim, disabled: page === 0 });
+  text(ctx, `${page + 1}/${pages}`, 640, 684, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  button(ctx, state, 'codex-next', '›', 690, 660, 50, 36, { color: PALETTE.boneDim, disabled: page >= pages - 1 });
+  button(ctx, state, 'codex-back', 'BACK', 1120, 660, 110, 36, { color: PALETTE.boneDim });
+}
+
+// ---------------------------------------------------------------- end screens
+
+function drawVictory(ctx, state) {
+  const run = state.run;
+  background(ctx, state.time);
+  drawTopBar(ctx, run, 'victory');
+  const cx = FIELD.width / 2;
+  text(ctx, 'THE WEIGHT IS SET DOWN', cx, 190, { size: 40, color: PALETTE.gold, align: 'center', font: FONT.display, weight: '700' });
+  text(ctx, 'THE MAUSOLEUM OF WEIGHT', cx, 220, { size: 14, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, 'You carried it to the top and put it down. The mausoleum is lighter. So are you.', cx, 268, { size: 14, color: PALETTE.bone, align: 'center' });
+  text(ctx, `SEED ${run.seed}   ·   FLOORS ${run.stats.floors}   ·   KILLS ${run.stats.kills}   ·   GOLD ${run.gold}`, cx, 320, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, `DECK ${run.deck.length}   ·   RELICS ${run.relics.length}`, cx, 342, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  button(ctx, state, 'again', 'DESCEND AGAIN', cx - 140, 420, 280, 50, { color: PALETTE.gold });
+  button(ctx, state, 'title', 'TITLE', cx - 70, 486, 140, 40, { color: PALETTE.boneDim });
+}
+
+function drawGameOver(ctx, state) {
+  const run = state.run;
+  background(ctx, state.time);
+  drawTopBar(ctx, run, 'gameover');
+  const cx = FIELD.width / 2;
+  text(ctx, 'THE MAUSOLEUM KEEPS YOU', cx, 210, { size: 40, color: PALETTE.bloodBright, align: 'center', font: FONT.display, weight: '700' });
+  text(ctx, 'you are weighed, and found to be weight', cx, 242, { size: 13, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, `SEED ${run.seed}   ·   FLOOR ${run.floor}   ·   KILLS ${run.stats.kills}   ·   GOLD ${run.gold}`, cx, 300, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  button(ctx, state, 'again', 'DESCEND AGAIN', cx - 140, 380, 280, 50, { color: PALETTE.bloodBright });
+  button(ctx, state, 'title', 'TITLE', cx - 70, 446, 140, 40, { color: PALETTE.boneDim });
+}
+
+// ---------------------------------------------------------------- help
+
+function drawHelp(ctx, state) {
+  background(ctx, state.time);
+  panel(ctx, 200, 80, 880, 560);
+  text(ctx, 'HOW TO PLAY', 640, 130, { size: 30, color: PALETTE.gold, align: 'center', font: FONT.display, weight: '700' });
+  const lines = [
+    ['THE DESCENT', 'Climb 24 floors of the mausoleum. Choose a path up from the map. The last floor is THE WEIGHT.'],
+    ['COMBAT', 'Play cards with energy. Click a card, then an enemy to aim it. Click END TURN when done.'],
+    ['BURDEN', 'Heavy cards and enemy rites add Burden. Past the CRUSH line it costs energy and HP each turn. Shed it.'],
+    ['BLOCK', 'Block soaks damage until your next turn. It does not carry over.'],
+    ['INTENTS', 'Enemy intent chips show what each enemy will do next: attack numbers, block, buffs, hexes.'],
+    ['REWARDS', 'Win fights for gold, cards, relics and potions. Elites and the boss give more.'],
+    ['REST', 'Rest sites mend, upgrade or remove a card. Shops sell cards, relics, potions and removal.'],
+    ['CODEX', '248 entries: 144 cards, 40 relics, 40 enemies, 24 chambers.'],
+  ];
+  let y = 180;
+  for (const [head, body] of lines) {
+    text(ctx, head, 260, y, { size: 14, color: PALETTE.goldBright, font: FONT.mono, weight: '700' });
+    y = wrap(ctx, body, 260, y + 18, 760, 16, { size: 12, color: PALETTE.bone }) + 8;
+  }
+  button(ctx, state, 'help-back', 'BACK', 590, 660 - 40, 100, 36, { color: PALETTE.boneDim });
+}
+
+// ---------------------------------------------------------------- entry
+
+export function draw(ctx, state) {
+  state.regions = [];
+  switch (state.screen) {
+    case 'title': drawTitle(ctx, state); break;
+    case 'map': drawMap(ctx, state); break;
+    case 'combat': drawCombat(ctx, state); break;
+    case 'reward': drawReward(ctx, state); break;
+    case 'shop': drawShop(ctx, state); break;
+    case 'rest': drawRest(ctx, state); break;
+    case 'event': drawEvent(ctx, state); break;
+    case 'codex': drawCodex(ctx, state); break;
+    case 'victory': drawVictory(ctx, state); break;
+    case 'gameover': drawGameOver(ctx, state); break;
+    case 'help': drawHelp(ctx, state); break;
+    default: drawTitle(ctx, state); break;
+  }
+}
