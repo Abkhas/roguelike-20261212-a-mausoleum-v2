@@ -430,7 +430,10 @@ export function previewCard(combat, card, target) {
   sim.enemies.forEach((e, i) => {
     const before = combat.enemies[i];
     const dealt = Math.max(0, before.hp + before.block - (e.hp + e.block));
-    if (dealt > 0) out.perEnemy.push({ slot: before.slot, dmg: dealt });
+    // separate the HP taken from the damage the enemy's Block ate
+    const hp = Math.max(0, before.hp - e.hp);
+    const blocked = Math.max(0, dealt - hp);
+    if (dealt > 0) out.perEnemy.push({ slot: before.slot, dmg: dealt, hp, blocked });
     out.dmg += dealt;
   });
   out.block = Math.max(0, sim.player.block - combat.player.block);

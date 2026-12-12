@@ -612,7 +612,7 @@ function drawCombat(ctx, state) {
       if (!pos || enemy.dead) return;
       const hit = previewCard(combat, card, enemy).perEnemy.find((p) => p.slot === enemy.slot);
       if (!hit) return;
-      const label = `-${hit.dmg} HP`;
+      const label = hit.blocked > 0 ? `-${hit.hp} HP · ${hit.blocked} BLK` : `-${hit.hp} HP`;
       ctx.font = `700 11px ${FONT.mono}`;
       const w = ctx.measureText(label).width + 12;
       ctx.fillStyle = 'rgba(10,8,16,0.92)';
