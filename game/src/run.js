@@ -93,11 +93,21 @@ export function upgradeCard(run, uid) {
   return card;
 }
 
-export function heal(run, amount) {
-  const bonus = hasRelic(run, 'sanguine-psalter') ? 2 : 0;
+function healRaw(run, amount) {
   const before = run.hp;
-  run.hp = Math.min(run.maxHp, run.hp + amount + bonus);
+  run.hp = Math.min(run.maxHp, run.hp + amount);
   run.stats.hpHealed += run.hp - before;
+}
+
+export function heal(run, amount) {
+  healRaw(run, amount + (hasRelic(run, 'sanguine-psalter') ? 2 : 0));
+}
+
+/** The exact HP a Mend restores right now: relics and the HP cap included. */
+export function mendAmount(run) {
+  const pct = hasRelic(run, 'stone-ledger') ? 0.35 : 0.25;
+  const amount = Math.round(run.maxHp * pct) + (hasRelic(run, 'sanguine-psalter') ? 2 : 0);
+  return Math.min(amount, run.maxHp - run.hp);
 }
 
 export function randomCard(run, filter) {
@@ -412,8 +422,7 @@ export function buy(run, kind, index) {
 export function restAction(run, action) {
   if (!run.rest || run.rest.used) return false;
   if (action === 'heal') {
-    const pct = hasRelic(run, 'stone-ledger') ? 0.35 : 0.25;
-    heal(run, Math.round(run.maxHp * pct));
+    healRaw(run, mendAmount(run));
   } else if (action === 'upgrade') {
     const target = run.deck.find((card) => !card.upgraded && card.type !== 'curse');
     if (!target) return false;

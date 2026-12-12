@@ -9,6 +9,7 @@ import { ENEMY_BY_ID } from './enemies.js';
 import { CHAMBERS } from './chambers.js';
 import { drawTopBar, drawCombatHud, drawIntent, drawLog, drawDescentRibbon, drawRelicTray } from './hud.js';
 import { intentOf, cardCost, previewCard } from './combat.js';
+import { mendAmount } from './run.js';
 
 const region = (state, id, x, y, w, h, data = {}) => {
   state.regions.push({ id, x, y, w, h, ...data });
@@ -764,7 +765,7 @@ function drawRest(ctx, state) {
   text(ctx, chamber ? chamber.name.toUpperCase() : 'REST', FIELD.width / 2, 130, { size: 30, color: PALETTE.tealBright, align: 'center', font: FONT.display, weight: '700' });
   if (chamber) wrap(ctx, chamber.text, 340, 158, 600, 17, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   const used = run.rest && run.rest.used;
-  button(ctx, state, 'rest:heal', `MEND  (+${Math.round(run.maxHp * 0.25)} HP)`, FIELD.width / 2 - 210, 260, 420, 52, { color: PALETTE.tealBright, disabled: used });
+  button(ctx, state, 'rest:heal', `MEND  (+${mendAmount(run)} HP)`, FIELD.width / 2 - 210, 260, 420, 52, { color: PALETTE.tealBright, disabled: used });
   button(ctx, state, 'rest:upgrade', 'UPGRADE A CARD', FIELD.width / 2 - 210, 328, 420, 52, { color: PALETTE.gold, disabled: used });
   button(ctx, state, 'rest:remove', 'REMOVE A CARD', FIELD.width / 2 - 210, 396, 420, 52, { color: PALETTE.bloodBright, disabled: used });
   if (used) {
