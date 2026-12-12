@@ -199,9 +199,9 @@ export function takeReward(run, reward, choice) {
     addRelic(run, reward.relics[0]);
     reward.relics = [];
   }
-  if (choice === 'potion' && !reward.taken.potion && reward.potion) {
+  if (choice === 'potion' && !reward.taken.potion && reward.potion && run.potions.length < RUN.potionSlots) {
     reward.taken.potion = true;
-    if (run.potions.length < RUN.potionSlots) run.potions.push(reward.potion);
+    run.potions.push(reward.potion);
     reward.potion = null;
   }
   if (typeof choice === 'object' && choice.card) {
@@ -408,12 +408,14 @@ export function buy(run, kind, index) {
   const list = kind === 'card' ? shop.cards : kind === 'relic' ? shop.relics : shop.potions;
   const entry = list ? list[index] : null;
   if (!entry || entry.sold || run.gold < entry.price) return false;
+  // no sale when the belt is full: nothing is charged for a potion you cannot carry
+  if (kind === 'potion' && run.potions.length >= RUN.potionSlots) return false;
   run.gold -= entry.price;
   run.stats.goldSpent += entry.price;
   entry.sold = true;
   if (kind === 'card') run.deck.push(entry.card);
   if (kind === 'relic') addRelic(run, entry.relic.id);
-  if (kind === 'potion' && run.potions.length < RUN.potionSlots) run.potions.push(entry.id);
+  if (kind === 'potion') run.potions.push(entry.id);
   return true;
 }
 

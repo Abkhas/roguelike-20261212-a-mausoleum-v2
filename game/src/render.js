@@ -2,7 +2,7 @@
 // `draw(state)` picks one. No screen reads the mouse or keyboard -- input.js does that and
 // stores hit regions in `state.regions`, which the renderer fills as it draws.
 
-import { FIELD, PALETTE, FONT, ORDER_COLORS, ORDER_NAMES, ROOM, MAP, TITLE, SUBTITLE, COMBAT } from './config.js';
+import { FIELD, PALETTE, FONT, ORDER_COLORS, ORDER_NAMES, ROOM, MAP, TITLE, SUBTITLE, COMBAT, RUN } from './config.js';
 import { RELIC_BY_ID } from './relics.js';
 import { CARD_BY_ID } from './cards.js';
 import { ENEMY_BY_ID } from './enemies.js';
@@ -681,7 +681,8 @@ function drawReward(ctx, state) {
     y += 70;
   });
   if (reward.potion && !reward.taken.potion) {
-    button(ctx, state, 'take:potion', `POTION  ${reward.potion.toUpperCase()}`, FIELD.width / 2 - 220, y, 440, 40, { color: PALETTE.tealBright });
+    const full = run.potions.length >= RUN.potionSlots;
+    button(ctx, state, 'take:potion', full ? `POTION  ${reward.potion.toUpperCase()}  ·  BELT FULL` : `POTION  ${reward.potion.toUpperCase()}`, FIELD.width / 2 - 220, y, 440, 40, { color: full ? PALETTE.boneDim : PALETTE.tealBright, disabled: full });
     y += 52;
   }
 
