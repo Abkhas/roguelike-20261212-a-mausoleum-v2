@@ -10,7 +10,7 @@ import { CHAMBERS } from './chambers.js';
 import { drawTopBar, drawCombatHud, drawIntent, drawLog, drawDescentRibbon, drawRelicTray, drawPlan } from './hud.js';
 import { intentOf, cardCost, previewCard } from './combat.js';
 import { mendAmount } from './run.js';
-import { forkPrices, priceLine, rivalGhost } from './racing.js';
+import { forkPrices, priceLine, incomingLine, spoilLine, rivalGhost } from './racing.js';
 
 const region = (state, id, x, y, w, h, data = {}) => {
   state.regions.push({ id, x, y, w, h, ...data });
@@ -205,8 +205,8 @@ function drawMap(ctx, state) {
   const map = run.map;
   const left = 120;
   const right = FIELD.width - 120;
-  const bottom = 566;
-  const top = 110;
+  const bottom = 512;
+  const top = 112;
   const floorGap = (bottom - top) / (MAP.floors - 1);
   const colX = (col) => left + (col / 4) * (right - left);
 
@@ -235,6 +235,11 @@ function drawMap(ctx, state) {
   const nextLine = Object.entries(nextCounts).map(([name, count]) => `${name} ${count}`).join('  ');
   text(ctx, `PLAN  ·  FLOOR ${Math.max(1, run.floor)}/${MAP.floors}  ·  ${floorsLeft} TO THE WEIGHT  ·  HP ${run.hp}/${run.maxHp}  ·  GOLD ${run.gold}`, FIELD.width / 2, 68, { size: 11, color: PALETTE.bone, align: 'center', font: FONT.mono });
   text(ctx, `DECK ${run.deck.length}  ·  AVG COST ${run.deck.length ? (deckMath.cost / run.deck.length).toFixed(2) : '0.00'}  ·  WEIGHT ${deckMath.weight}  ·  RAW ATK ${deckMath.atk}  ·  RAW BLK ${deckMath.blk}${deckMath.varies ? `  ·  ${deckMath.varies} VARY` : ''}${nextLine ? `  ·  NEXT ${nextLine}` : ''}`, FIELD.width / 2, 83, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono });
+  const here = run.map.nodes.get(run.currentNodeId);
+  if (run.chamber && here) {
+    // one line, top right: the room you stand in and the chamber that holds it
+    text(ctx, `${run.chamber.name.toUpperCase()}  ·  ${ROOM[here.type].name}`, FIELD.width - 40, 104, { size: 10, color: PALETTE.bone, align: 'right', font: FONT.mono });
+  }
 
 
   // edges: a sealed road is cut, drawn as a dashed ghost that goes nowhere
@@ -348,60 +353,54 @@ function drawMap(ctx, state) {
 
   // legend, along the bottom so the top keeps its ledger
   const legend = [['battle', 'VIGIL'], ['elite', 'CHAPEL'], ['event', 'LEDGER'], ['shop', 'RELICS'], ['rest', 'REST'], ['boss', 'THE WEIGHT']];
-  let lx = 120;
+  let lx = 40;
   for (const [type, label] of legend) {
     ctx.fillStyle = ROOM[type].color;
     ctx.beginPath();
-    ctx.arc(lx, 678, 5, 0, Math.PI * 2);
+    ctx.arc(lx, 530, 4, 0, Math.PI * 2);
     ctx.fill();
-    text(ctx, label, lx + 10, 682, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
-    lx += 132;
+    text(ctx, label, lx + 9, 533, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+    lx += 92;
   }
+  text(ctx, `THE SPEC  ·  ${CARD_BY_ID.size} CARDS  ·  ${RELIC_BY_ID.size} RELICS  ·  ${ENEMY_BY_ID.size} ENEMIES  ·  ${CHAMBERS.length} CHAMBERS  ·  CODEX ${CARD_BY_ID.size + RELIC_BY_ID.size + ENEMY_BY_ID.size + CHAMBERS.length}`, FIELD.width - 40, 533, { size: 9, color: PALETTE.ash, align: 'right', font: FONT.mono });
 
   drawDescentRibbon(ctx, run);
 
-  // a fork in frame: both branches priced with the real code, side by side, before the choice
+  // the bottom band, one frame for the whole loop: the rival strip on top, then the fork with
+  // both branches priced by the real code side by side, then the exact-math ledger under both.
   const prices = run.reachable.length >= 2 ? forkPrices(run) : [];
   const ghost = rivalGhost(run);
-  const bandY = 588;
-  if (prices.length === 2) {
-    const w = 618;
-    const gap = 12;
-    const x0 = (FIELD.width - (w * 2 + gap)) / 2;
-    text(ctx, `A FORK IN THE ROAD  ·  BOTH BRANCHES PRICED  ·  THE ONE YOU LEAVE IS SEALED`, FIELD.width / 2, bandY, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono, weight: '700' });
-    prices.forEach((price, index) => {
-      const x = x0 + index * (w + gap);
-      const y = bandY + 6;
-      panel(ctx, x, y, w, 42, { fill: 'rgba(18,15,26,0.94)', edge: index === 0 ? PALETTE.bone : PALETTE.gold });
-      const side = index === 0 ? 'LEFT' : 'RIGHT';
-      const line = priceLine(price, side);
-      text(ctx, line, x + 10, y + 16, { size: 9.5, color: PALETTE.bone, font: FONT.mono, maxWidth: w - 20 });
-      let detail = '';
-      if (price.spoils) detail = `SPOILS ${price.spoils.goldLo}-${price.spoils.goldHi}G + ${price.spoils.cards} CARDS · ENEMY HP ${price.enemyHp} · DECK ${price.deckBefore} → ${price.deckAfter} · RELICS ${price.relicsAfter}`;
-      else if (price.screen === 'rest') detail = `MEND ${price.mend} · OR UPGRADE / REMOVE · DECK ${price.deckBefore}`;
-      else detail = price.note;
-      text(ctx, detail, x + 10, y + 31, { size: 9, color: index === 0 ? PALETTE.boneDim : PALETTE.goldBright, font: FONT.mono, maxWidth: w - 20 });
-      region(state, 'node', x, y, w, 42, { nodeId: price.id });
-    });
-  } else {
-    text(ctx, run.reachable.length ? 'CHOOSE A PATH UP' : 'THE TOP', FIELD.width / 2, bandY + 8, { size: 12, color: PALETTE.gold, align: 'center', font: FONT.mono });
-  }
+  const bandY = 552;
+  const x0 = 40;
+  const bandW = FIELD.width - 80;
 
   // the rival ghost: a named shade on the same mausoleum, with exact numbers, racing you
-  const ghostLine = ghost.dead ? `FALLEN ON FLOOR ${ghost.floor}` : ghost.won ? 'AT THE WEIGHT' : `FLOOR ${ghost.floor} · HP ${ghost.hp}/${ghost.maxHp}`;
+  const ghostLine = ghost.dead ? `FALLEN F${ghost.floor}` : ghost.won ? 'AT THE WEIGHT' : `F${ghost.floor} · HP ${ghost.hp}/${ghost.maxHp}`;
   const floorDelta = ghost.floor - Math.max(1, run.floor);
-  const race = floorDelta > 0 ? `YOU ARE ${floorDelta} BEHIND` : floorDelta < 0 ? `YOU LEAD BY ${-floorDelta}` : 'NECK AND NECK';
-  text(ctx, `RIVAL  ·  ${ghost.name}  ·  ${ghostLine}  ·  ${race}  ·  DECK ${ghost.deck} · RELICS ${ghost.relics}  ·  ONE ROOM PER ROOM YOU ENTER`, FIELD.width / 2, 648, { size: 9.5, color: ghost.dead ? PALETTE.ash : PALETTE.violetBright, align: 'center', font: FONT.mono });
+  const race = floorDelta > 0 ? `${floorDelta} AHEAD OF YOU` : floorDelta < 0 ? `YOU LEAD BY ${-floorDelta}` : 'NECK AND NECK';
+  const sealed = run.sealed || [];
+  text(ctx, `RIVAL  ·  ${ghost.name}  ·  ${ghostLine}  ·  ${race}  ·  DECK ${ghost.deck} · RELICS ${ghost.relics}  ·  ONE ROOM PER ROOM YOU ENTER, SAME SEED`, x0, bandY, { size: 10.5, color: ghost.dead ? PALETTE.ash : PALETTE.violetBright, font: FONT.mono, weight: '700' });
+  text(ctx, `SEALED  ·  ${sealed.length} ROAD${sealed.length === 1 ? '' : 'S'} STRUCK  ·  THE ONE YOU LEAVE IS NEVER ENTERED`, x0 + bandW, bandY, { size: 9.5, color: sealed.length ? PALETTE.bloodBright : PALETTE.ash, align: 'right', font: FONT.mono });
 
-  // the exact-math ledger on the road too: the same identities the end screen proves, in the free band
-  // above the ribbon and below the rival
-  text(ctx, `LEDGER  ·  GOLD ${run.startGold ?? 0} + ${run.stats.goldEarned} EARNED - ${run.stats.goldSpent} SPENT = ${run.gold}${(run.startGold ?? 0) + run.stats.goldEarned - run.stats.goldSpent === run.gold ? '  BALANCED' : ''}  ·  HP ${run.stats.hpHealed} HEALED - ${run.stats.hpLost} LOST = ${run.hp}  ·  PROOF ${runProof(run)}`, FIELD.width / 2, 660, { size: 9, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
-
-  if (run.chamber && state.screen === 'map') {
-    panel(ctx, 900, 70, 340, 54);
-    text(ctx, run.chamber.name, 916, 92, { size: 14, color: PALETTE.bone, weight: '600' });
-    text(ctx, ROOM[run.map.nodes.get(run.currentNodeId) ? run.map.nodes.get(run.currentNodeId).type : 'battle'].name, 916, 110, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+  if (prices.length === 2) {
+    const w = (bandW - 12) / 2;
+    text(ctx, `A FORK IN THE ROAD  ·  BOTH BRANCHES PRICED BY THE REAL CODE  ·  CLICK ONE TO TAKE IT`, x0 + bandW / 2, bandY + 18, { size: 10.5, color: PALETTE.gold, align: 'center', font: FONT.mono, weight: '700' });
+    prices.forEach((price, index) => {
+      const x = x0 + index * (w + 12);
+      const y = bandY + 24;
+      panel(ctx, x, y, w, 56, { fill: 'rgba(18,15,26,0.94)', edge: index === 0 ? PALETTE.bone : PALETTE.gold });
+      const side = index === 0 ? 'LEFT' : 'RIGHT';
+      text(ctx, priceLine(price, side), x + 10, y + 19, { size: 11.5, color: PALETTE.bone, font: FONT.mono, maxWidth: w - 20 });
+      text(ctx, incomingLine(price), x + 10, y + 34, { size: 10.5, color: index === 0 ? PALETTE.boneDim : PALETTE.bone, font: FONT.mono, maxWidth: w - 20 });
+      text(ctx, spoilLine(price), x + 10, y + 48, { size: 10, color: index === 0 ? PALETTE.boneDim : PALETTE.goldBright, font: FONT.mono, maxWidth: w - 20 });
+      region(state, 'node', x, y, w, 56, { nodeId: price.id });
+    });
+  } else {
+    text(ctx, run.reachable.length ? 'CHOOSE A PATH UP' : 'THE TOP', x0 + bandW / 2, bandY + 40, { size: 13, color: PALETTE.gold, align: 'center', font: FONT.mono });
   }
+
+  // the exact-math ledger: the same identities the end screen proves, under the whole band
+  text(ctx, `LEDGER  ·  GOLD ${run.startGold ?? 0} + ${run.stats.goldEarned} EARNED - ${run.stats.goldSpent} SPENT = ${run.gold}${(run.startGold ?? 0) + run.stats.goldEarned - run.stats.goldSpent === run.gold ? '  BALANCED' : ''}  ·  HP ${run.stats.hpHealed} HEALED - ${run.stats.hpLost} LOST = ${run.hp}  ·  PROOF ${runProof(run)}`, x0 + bandW / 2, bandY + 94, { size: 10, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
 }
 
 // ---------------------------------------------------------------- card

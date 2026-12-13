@@ -459,7 +459,7 @@ export function buyRemoval(run, uid) {
   const shop = run.shop;
   if (!shop || !shop.removal || shop.removal.sold || run.gold < shop.removal.price) return false;
   const index = run.deck.findIndex((card) => card.uid === uid);
-  if (index < 0) return false;
+  if (index < 0 || run.deck.length <= 1) return false;
   run.gold -= shop.removal.price;
   run.stats.goldSpent += shop.removal.price;
   shop.removal.sold = true;
@@ -479,7 +479,7 @@ export function restAction(run, action) {
     if (!target) return false;
     upgradeCard(run, target.uid);
   } else if (action === 'remove') {
-    const target = run.deck.find((card) => card.type !== 'curse' || card.id !== 'curse-pale-chain');
+    const target = run.deck.length > 1 ? run.deck.find((card) => card.type !== 'curse' || card.id !== 'curse-pale-chain') : null;
     if (!target) return false;
     removeCard(run, target.uid);
   } else {
@@ -554,7 +554,8 @@ export function resolveEvent(run, choiceIndex) {
         summary.push('curse: Leaden Soul');
         break;
       case 'cardRemove': {
-        const target = run.deck.find((card) => card.type !== 'curse') || run.deck[0];
+        // the last card is never removed: a run must always have a deck to draw from
+        const target = run.deck.length > 1 ? run.deck.find((card) => card.type !== 'curse') || run.deck[0] : null;
         if (target) {
           removeCard(run, target.uid);
           summary.push(`removed ${target.name}`);

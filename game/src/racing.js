@@ -101,11 +101,30 @@ export function priceNode(run, node) {
     const wares = shop.cards.length + shop.relics.length + shop.potions.length + (shop.removal ? 1 : 0);
     price.note = `SHOP · ${wares} WARES · YOU CARRY ${clone.gold}G`;
   } else if (result && result.screen === 'event') {
-    const choices = clone.event && clone.event.chamber ? clone.event.chamber.choices.length : 0;
-    price.note = `UNKNOWN RITE · ${choices} CHOICES · NO PRICE UNTIL ONE IS CHOSEN`;
+    const choices = clone.event && clone.event.chamber ? clone.event.chamber.choices : [];
+    // every rite is priced by its own effects: the choice list is the branch's price
+    const priced = choices.map((choice) => choice.effects.map(effectLine).filter(Boolean).join(' ')).filter(Boolean);
+    price.note = choices.length ? `${clone.event.chamber.name.toUpperCase()} · ${choices.length} RITES · ${priced.join(' / ')}` : 'UNKNOWN RITE · 0 CHOICES';
   }
   if (price.hp !== 0) price.note = `${price.hp > 0 ? '+' : ''}${price.hp} HP ON ENTRY${price.note ? ` · ${price.note}` : ''}`;
   return price;
+}
+
+/** One choice's effects as a short exact token: +10 HP, -20G, +1 RELIC, +1 CARD, -1 CARD, +1 BURDEN. */
+function effectLine(effect) {
+  switch (effect.type) {
+    case 'heal': return `+${effect.value} HP`;
+    case 'hp': return `${effect.value > 0 ? '+' : ''}${effect.value} HP`;
+    case 'gold': return `${effect.value > 0 ? '+' : ''}${effect.value}G`;
+    case 'burden': return `+${effect.value} BURDEN`;
+    case 'relic': return '+1 RELIC';
+    case 'card': return '+1 CARD';
+    case 'curse': return '+1 CURSE';
+    case 'cardRemove': return '-1 CARD';
+    case 'cardUpgrade': return 'UPGRADE 1';
+    case 'combat': return 'FIGHT';
+    default: return '';
+  }
 }
 
 /** Count of rooms entered so far: the number of moves the ghost has to match. */
@@ -228,12 +247,22 @@ export function forkPrices(run) {
   return run._fork.prices;
 }
 
-/** One short line per branch for the band header: the name, then the exact price. */
+/** The branch's head line: which side, the room kind, the floor, and the exact encounter. */
 export function priceLine(price, side) {
-  const head = `${side} · ${price.short} · F${price.floor}`;
-  if (price.incoming) {
-    const incoming = price.incoming.total > 0 ? `IN ${price.incoming.total} = BLK ${price.incoming.blocked}${price.incoming.soaked > 0 ? ` + RES ${price.incoming.soaked}` : ''} + HP ${price.incoming.net} · ${price.incoming.hp} → ${Math.max(0, price.incoming.hp - price.incoming.net)} HP` : 'NO INCOMING ATTACK';
-    return `${head} · ${price.encounter} · ${incoming}`;
-  }
-  return `${head} · ${price.note}`;
+  return `${side} · ${price.short} · F${price.floor}${price.encounter ? ` · ${price.encounter}` : ''}`;
+}
+
+/** The exact incoming line: damage = Block + Resolve + HP, and the HP after it. */
+export function incomingLine(price) {
+  if (!price.incoming) return price.note;
+  const inc = price.incoming;
+  if (inc.total <= 0) return 'NO INCOMING ATTACK';
+  return `IN ${inc.total} = BLK ${inc.blocked}${inc.soaked > 0 ? ` + RES ${inc.soaked}` : ''} + HP ${inc.net} · ${inc.hp} → ${Math.max(0, inc.hp - inc.net)} HP`;
+}
+
+/** What the branch pays out or costs: spoils range, cards, deck and relic counts after. */
+export function spoilLine(price) {
+  if (price.spoils) return `SPOILS ${price.spoils.goldLo}-${price.spoils.goldHi}G + ${price.spoils.cards} CARDS · ENEMY HP ${price.enemyHp} · DECK ${price.deckBefore} → ${price.deckAfter} · RELICS ${price.relicsAfter}`;
+  if (price.screen === 'rest') return `DECK ${price.deckBefore} · RELICS ${price.relicsAfter}`;
+  return '';
 }
