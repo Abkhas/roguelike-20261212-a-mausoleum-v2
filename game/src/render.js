@@ -7,7 +7,7 @@ import { RELIC_BY_ID } from './relics.js';
 import { CARD_BY_ID } from './cards.js';
 import { ENEMY_BY_ID } from './enemies.js';
 import { CHAMBERS } from './chambers.js';
-import { drawTopBar, drawCombatHud, drawIntent, drawLog, drawDescentRibbon, drawRelicTray } from './hud.js';
+import { drawTopBar, drawCombatHud, drawIntent, drawLog, drawDescentRibbon, drawRelicTray, drawPlan } from './hud.js';
 import { intentOf, cardCost, previewCard } from './combat.js';
 import { mendAmount } from './run.js';
 
@@ -15,14 +15,14 @@ const region = (state, id, x, y, w, h, data = {}) => {
   state.regions.push({ id, x, y, w, h, ...data });
 };
 
-function text(ctx, value, x, y, { size = 14, color = PALETTE.bone, font = FONT.body, align = 'left', weight = '400', baseline = 'alphabetic', alpha = 1 } = {}) {
+function text(ctx, value, x, y, { size = 14, color = PALETTE.bone, font = FONT.body, align = 'left', weight = '400', baseline = 'alphabetic', alpha = 1, maxWidth } = {}) {
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.font = `${weight} ${size}px ${font}`;
   ctx.fillStyle = color;
   ctx.textAlign = align;
   ctx.textBaseline = baseline;
-  ctx.fillText(value, x, y);
+  ctx.fillText(value, x, y, maxWidth);
   ctx.restore();
 }
 
@@ -374,7 +374,7 @@ function cardFrame(ctx, state, card, x, y, w, h, { playable = true, hover = fals
   ctx.roundRect(x + 1, y + 1, w - 2, 26, { tl: 7, tr: 7, bl: 0, br: 0 });
   ctx.fill();
   ctx.globalAlpha = 1;
-  text(ctx, card.name, x + 31, y + 18, { size: w < 132 ? 10.5 : 12, color: '#f2ecdd', weight: '700' });
+  text(ctx, card.name, x + 31, y + 18, { size: w < 132 ? 10.5 : w < 156 ? 12.5 : 13, color: '#f2ecdd', weight: '700', maxWidth: w - 38 });
   // cost
   ctx.fillStyle = '#0e0c14';
   ctx.beginPath();
@@ -452,7 +452,7 @@ function cardFrame(ctx, state, card, x, y, w, h, { playable = true, hover = fals
   ctx.restore();
   // text, clipped to the card so a long card never spills over its footer
   const textTop = artY + artH + 5;
-  const textSize = w < 132 ? 10 : w < 156 ? 11.5 : 12.5;
+  const textSize = w < 132 ? 11 : w < 156 ? 13 : 14.5;
   ctx.save();
   ctx.beginPath();
   ctx.rect(x + 4, textTop, w - 8, h - (textTop - y) - 16);
@@ -460,8 +460,8 @@ function cardFrame(ctx, state, card, x, y, w, h, { playable = true, hover = fals
   wrap(ctx, card.text, x + 9, textTop + 10, w - 18, textSize + 2.5, { size: textSize, color: PALETTE.bone, font: FONT.body });
   ctx.restore();
   // footer
-  text(ctx, `${ORDER_NAMES[card.order] || ''}`, x + 9, y + h - 8, { size: 8, color: PALETTE.boneDim, font: FONT.mono });
-  text(ctx, card.upgraded ? 'UPGRADED' : '', x + w - 9, y + h - 8, { size: 8, color: PALETTE.gold, align: 'right', font: FONT.mono });
+  text(ctx, `${ORDER_NAMES[card.order] || ''}`, x + 9, y + h - 8, { size: 8.5, color: PALETTE.boneDim, font: FONT.mono });
+  text(ctx, card.upgraded ? 'UPGRADED' : '', x + w - 9, y + h - 8, { size: 8.5, color: PALETTE.gold, align: 'right', font: FONT.mono });
   if (card.weight) {
     ctx.fillStyle = PALETTE.burden;
     for (let i = 0; i < Math.min(card.weight, 3); i += 1) {
@@ -496,12 +496,30 @@ function drawEnemy(ctx, state, enemy, x, y, scale = 1) {
   ctx.beginPath();
   ctx.ellipse(0, size * 0.9, size * 0.7, size * 0.16, 0, 0, Math.PI * 2);
   ctx.fill();
-  // skull-ish body
+  // body: the shape says the tier at a glance -- a hood for the common dead,
+  // a horned chapel for the elites, an angular crowned monolith for the boss
   ctx.fillStyle = '#141019';
   ctx.beginPath();
-  ctx.moveTo(-size * 0.45, size * 0.7);
-  ctx.quadraticCurveTo(-size * 0.7, -size * 0.2, 0, -size * 0.75);
-  ctx.quadraticCurveTo(size * 0.7, -size * 0.2, size * 0.45, size * 0.7);
+  if (enemy.def.boss) {
+    ctx.moveTo(-size * 0.5, size * 0.75);
+    ctx.lineTo(-size * 0.62, -size * 0.35);
+    ctx.lineTo(-size * 0.2, -size * 0.72);
+    ctx.lineTo(0, -size * 0.98);
+    ctx.lineTo(size * 0.2, -size * 0.72);
+    ctx.lineTo(size * 0.62, -size * 0.35);
+    ctx.lineTo(size * 0.5, size * 0.75);
+  } else if (enemy.def.tier === 'elite') {
+    ctx.moveTo(-size * 0.5, size * 0.7);
+    ctx.quadraticCurveTo(-size * 0.78, -size * 0.1, -size * 0.34, -size * 0.68);
+    ctx.lineTo(-size * 0.1, -size * 0.9);
+    ctx.lineTo(size * 0.1, -size * 0.9);
+    ctx.lineTo(size * 0.34, -size * 0.68);
+    ctx.quadraticCurveTo(size * 0.78, -size * 0.1, size * 0.5, size * 0.7);
+  } else {
+    ctx.moveTo(-size * 0.45, size * 0.7);
+    ctx.quadraticCurveTo(-size * 0.7, -size * 0.2, 0, -size * 0.75);
+    ctx.quadraticCurveTo(size * 0.7, -size * 0.2, size * 0.45, size * 0.7);
+  }
   ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = hue;
@@ -530,15 +548,15 @@ function drawEnemy(ctx, state, enemy, x, y, scale = 1) {
   const w = enemy.def.boss ? 220 : 96;
   ctx.fillStyle = PALETTE.stone;
   ctx.fillRect(x - w / 2, y - size - 16, w, 8);
-  ctx.fillStyle = enemy.def.boss ? PALETTE.gold : PALETTE.hpBright;
+  ctx.fillStyle = enemy.def.boss ? PALETTE.goldBright : PALETTE.hpBright;
   ctx.fillRect(x - w / 2, y - size - 16, w * Math.max(0, enemy.hp / enemy.maxHp), 8);
-  ctx.strokeStyle = PALETTE.stoneEdge;
+  ctx.strokeStyle = enemy.def.boss ? PALETTE.gold : PALETTE.stoneEdge;
   ctx.strokeRect(x - w / 2 + 0.5, y - size - 15.5, w - 1, 7);
   text(ctx, `${enemy.hp}/${enemy.maxHp}`, x, y - size - 3, { size: 9, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   if (enemy.def.boss) {
     // how big this thing is: its phase, and the exact hp where it turns
     const at = Math.ceil(enemy.maxHp * (enemy.def.phaseTwo.at || 0.5));
-    text(ctx, enemy.phase === 1 ? 'PHASE II' : `PHASE I  ·  II AT ${at}`, x, y + size * 1.18, { size: 10, color: enemy.phase === 1 ? PALETTE.bloodBright : PALETTE.gold, align: 'center', font: FONT.mono });
+    text(ctx, enemy.phase === 1 ? 'PHASE II' : `PHASE I  ·  II AT ${at}`, x, y + size * 0.8 + 40, { size: 10, color: enemy.phase === 1 ? PALETTE.bloodBright : PALETTE.gold, align: 'center', font: FONT.mono });
   }
   if (enemy.block > 0) {
     text(ctx, `[${enemy.block}]`, x + w / 2 + 10, y - size - 10, { size: 10, color: PALETTE.blockBright, font: FONT.mono });
@@ -563,7 +581,7 @@ function drawEnemy(ctx, state, enemy, x, y, scale = 1) {
     ctx.beginPath();
     ctx.roundRect(sx, y + size * 0.8, 24, 12, 3);
     ctx.fill();
-    text(ctx, `${key.slice(0, 3)}${value}`, sx + 12, y + size * 0.8 + 9, { size: 7, color: PALETTE.bone, align: 'center', font: FONT.mono });
+    text(ctx, `${key.slice(0, 3)}${value}`, sx + 12, y + size * 0.8 + 9, { size: 7, color: PALETTE.bone, align: 'center', font: FONT.mono, maxWidth: 22 });
     sx += 26;
   }
   // what Mire and Wither will take at the end of this turn, exactly: Wither by stack, Mire by 1
@@ -580,9 +598,12 @@ function drawCombat(ctx, state) {
   // chamber name
   if (run.chamber) text(ctx, run.chamber.name.toUpperCase(), FIELD.width / 2, 76, { size: 11, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   if (combat.kind === 'boss') {
-    text(ctx, `THE SUMMIT  ·  DEPTH ${Math.max(1, run.floor)}/${MAP.floors}`, FIELD.width / 2, 94, { size: 11, color: PALETTE.gold, align: 'center', font: FONT.mono });
+    const left = Math.max(0, MAP.bossFloor - Math.max(1, run.floor));
+    text(ctx, `THE SUMMIT  ·  THE ROAD ${Math.max(1, run.floor)}/${MAP.floors}  ·  ${left} TO THE WEIGHT`, FIELD.width / 2, 94, { size: 11, color: PALETTE.gold, align: 'center', font: FONT.mono });
     text(ctx, 'THE WEIGHT', FIELD.width / 2, 124, { size: 26, color: PALETTE.bone, align: 'center', font: FONT.display, weight: '700' });
   }
+  // the spec strip: every count read from the data, in the free corner above END TURN
+  text(ctx, `THE SPEC  ·  ${CARD_BY_ID.size} CARDS  ·  ${RELIC_BY_ID.size} RELICS  ·  ${ENEMY_BY_ID.size} ENEMIES  ·  ${CHAMBERS.length} CHAMBERS`, FIELD.width - 18, 566, { size: 9, color: PALETTE.ash, align: 'right', font: FONT.mono });
 
   // enemies, with their positions kept so the target reticle can find them
   const layout = combat.enemies.length;
@@ -604,7 +625,7 @@ function drawCombat(ctx, state) {
   const cardH = 230;
   const gap = hand.length > 6 ? 8 : 12;
   const handRight = FIELD.width - 220;
-  const cardW = Math.min(156, Math.floor((handRight - 24 - (hand.length - 1) * gap) / Math.max(1, hand.length)));
+  const cardW = Math.min(176, Math.floor((handRight - 24 - (hand.length - 1) * gap) / Math.max(1, hand.length)));
   const total = hand.length * cardW + (hand.length - 1) * gap;
   const hx = 24 + (handRight - 24 - total) / 2;
   const hy = 476;
@@ -635,6 +656,8 @@ function drawCombat(ctx, state) {
   drawRelicTray(ctx, run, FIELD.width - 168, 300);
 
   drawCombatHud(ctx, combat, run);
+  // the exact plan for the enemies' turn, right under the player panel and clear of the hand
+  drawPlan(ctx, combat, 18, 218, 336);
   drawLog(ctx, combat.log);
 
   // exact preview of the selected card: the same effects the play will run, on a throwaway copy
@@ -642,6 +665,7 @@ function drawCombat(ctx, state) {
     const card = combat.hand[state.selectedCard];
     const first = previewCard(combat, card, combat.enemies.find((e) => !e.dead));
     const parts = [`${cardCost(combat, card)} ENERGY`];
+    if (first.dmg) parts.push(`${first.dmg} DMG`);
     if (first.block) parts.push(`+${first.block} BLOCK`);
     if (first.burden) parts.push(`${first.burden > 0 ? '+' : ''}${first.burden} BURDEN`);
     if (first.hp) parts.push(`${first.hp} HP`);

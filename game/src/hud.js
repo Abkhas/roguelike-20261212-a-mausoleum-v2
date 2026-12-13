@@ -196,40 +196,79 @@ export function drawCombatHud(ctx, combat, run) {
 export function drawIntent(ctx, enemy, combat, x, y) {
   const intent = intentOf(enemy, combat);
   const color = intent.kind === 'attack' ? PALETTE.intentAttack : intent.kind === 'defend' ? PALETTE.intentDefend : intent.kind === 'buff' ? PALETTE.intentBuff : intent.kind === 'debuff' ? PALETTE.intentDebuff : PALETTE.intentUnknown;
-  const w = intent.kind === 'attack' ? 92 : 76;
+  // the chip is measured from its own text, so a name or a number is never cut off
+  const label = intent.label;
+  ctx.font = `700 13px ${FONT.mono}`;
+  const labelW = ctx.measureText(label).width;
+  ctx.font = `9px ${FONT.mono}`;
+  const detailW = ctx.measureText(intent.detail).width;
+  const w = Math.max(84, Math.ceil(Math.max(labelW + 26, detailW + 14)));
   ctx.fillStyle = 'rgba(10,8,16,0.9)';
   ctx.beginPath();
-  ctx.roundRect(x - w / 2, y - 22, w, 44, 5);
+  ctx.roundRect(x - w / 2, y - 23, w, 46, 5);
   ctx.fill();
   ctx.strokeStyle = color;
   ctx.lineWidth = 1.5;
   ctx.stroke();
   // intent glyph
   ctx.fillStyle = color;
+  const gx = x - w / 2 + 14;
   if (intent.kind === 'attack') {
     ctx.beginPath();
-    ctx.moveTo(x - 30, y - 4);
-    ctx.lineTo(x - 20, y - 12);
-    ctx.lineTo(x - 20, y + 4);
+    ctx.moveTo(gx - 5, y - 4);
+    ctx.lineTo(gx + 5, y - 12);
+    ctx.lineTo(gx + 5, y + 4);
     ctx.closePath();
     ctx.fill();
   } else if (intent.kind === 'defend') {
-    ctx.fillRect(x - 24, y - 10, 9, 12);
+    ctx.fillRect(gx - 4, y - 10, 9, 12);
   } else {
     ctx.beginPath();
-    ctx.arc(x - 19, y - 4, 5, 0, Math.PI * 2);
+    ctx.arc(gx + 1, y - 4, 5, 0, Math.PI * 2);
     ctx.fill();
   }
-  text(ctx, intent.label, x + 10, y - 5, { size: 12, color, align: 'center', weight: '700', font: FONT.mono });
+  text(ctx, label, x + 8, y - 5, { size: 13, color, align: 'center', weight: '700', font: FONT.mono });
   const detail = intent.kind === 'attack' && intent.net < intent.total ? `${intent.detail} · → ${intent.net} HP` : intent.detail;
   text(ctx, detail, x, y + 12, { size: 9, color: PALETTE.bone, align: 'center', font: FONT.mono, maxWidth: w - 10 });
+}
+
+/** The exact plan for the enemies' turn: incoming = Block + Resolve + HP, in that order. */
+export function drawPlan(ctx, combat, x, y, w) {
+  const p = combat.player;
+  let total = 0;
+  let blocked = 0;
+  let soaked = 0;
+  let hp = 0;
+  for (const enemy of combat.enemies) {
+    if (enemy.dead) continue;
+    const intent = intentOf(enemy, combat);
+    if (intent.kind !== 'attack') continue;
+    total += intent.total;
+    blocked += intent.blocked;
+    soaked += intent.soaked;
+    hp += intent.net;
+  }
+  ctx.fillStyle = 'rgba(16,13,24,0.86)';
+  ctx.beginPath();
+  ctx.roundRect(x, y - 12, w, 20, 4);
+  ctx.fill();
+  ctx.strokeStyle = total > 0 ? PALETTE.blood : PALETTE.stoneEdge;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  text(ctx, 'PLAN', x + 7, y + 2, { size: 9, color: PALETTE.boneDim, font: FONT.mono, weight: '700' });
+  if (total === 0) {
+    text(ctx, 'NO INCOMING ATTACK THIS TURN', x + 42, y + 2, { size: 9, color: PALETTE.tealBright, font: FONT.mono });
+    return;
+  }
+  text(ctx, `INCOMING ${total} = BLOCK ${blocked} + ${soaked > 0 ? `RESOLVE ${soaked} + ` : ''}HP ${hp}`, x + 42, y + 2, { size: 9, color: hp > 0 ? PALETTE.bloodBright : PALETTE.tealBright, font: FONT.mono, weight: '700' });
+  text(ctx, `${p.hp} → ${Math.max(0, p.hp - hp)} HP`, x + w - 7, y + 2, { size: 9, color: hp > 0 ? PALETTE.bloodBright : PALETTE.tealBright, align: 'right', font: FONT.mono });
 }
 
 /** The combat log, in the left column under the status panel and the chain, clear of the hand. */
 export function drawLog(ctx, lines) {
   const shown = lines.slice(-5);
-  text(ctx, 'LOG', 18, 196, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
-  let y = 212;
+  text(ctx, 'LOG', 18, 238, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+  let y = 254;
   for (const line of shown) {
     text(ctx, line.length > 50 ? `${line.slice(0, 49)}\u2026` : line, 18, y, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
     y += 12;

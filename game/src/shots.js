@@ -96,23 +96,38 @@ export function buildShot(name, seed = 42) {
     return { screen: 'combat', run, light: 0.24, selectedCard: 2 };
   }
   if (name === 'boss') {
+    // a live boss fight, staged with the same code the game runs: a full hand, real energy,
+    // a chain mid-payoff, Burden under the crush line, and the plan line reading the real intents
     advanceToFloor(run, 23);
     giveStarterDeck(run);
+    for (const id of ['cracked-lens', 'grave-candle', 'black-rosary']) addRelic(run, id);
     run.floor = 24;
     startCombat(run, ['the-weight'], 'boss');
     const combat = run.combat;
     combat.enemies[0].hp = 214;
     combat.enemies[0].statuses.mire = 2;
     combat.enemies[0].statuses.exposed = 1;
+    combat.hand = [
+      makeCard('graveblow', true, 'boss-1'),
+      makeCard('comet-tail', true, 'boss-2'),
+      makeCard('bone-lattice', false, 'boss-3'),
+      makeCard('flagellant', false, 'boss-4'),
+      makeCard('plumb-line', true, 'boss-5'),
+    ];
+    combat.player.energy = 4;
+    combat.player.energyGained = 1;
+    combat.chain = 2;
     combat.player.burden = 7;
     combat.player.block = 12;
     combat.player.statuses.resolve = 2;
     combat.player.hp = Math.max(20, Math.round(run.maxHp * 0.55));
     run.potions = ['salve', 'oil'];
+    run.relics = run.relics.slice(0, 8);
     pushLog(combat, 'THE WEIGHT turns its gaze.');
+    pushLog(combat, 'CHAIN 2: the third card pays +1 Energy.');
     pushLog(combat, 'Mire settles on the scale (2).');
-    pushLog(combat, 'Graveblow strikes for 9.');
-    return { screen: 'combat', run, boss: true };
+    pushLog(combat, 'Bone Lattice grants 8 Block.');
+    return { screen: 'combat', run, boss: true, light: 0.2, selectedCard: 1 };
   }
   if (name === 'end') {
     advanceToFloor(run, 23);
