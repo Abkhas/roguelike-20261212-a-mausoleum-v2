@@ -85,7 +85,8 @@ export function buildShot(name, seed = 42) {
     pushLog(combat, 'CHAIN 3: +1 Energy.');
     pushLog(combat, 'Graveblow strikes for 11.');
     pushLog(combat, 'Bone Lattice grants 8 Block.');
-    return { screen: 'combat', run, light: 0.16 };
+    // a card is held up, so the exact preview line and the per-enemy chips are on the cover too
+    return { screen: 'combat', run, light: 0.16, selectedCard: 2 };
   }
   if (name === 'boss') {
     advanceToFloor(run, 23);

@@ -34,15 +34,16 @@ const seed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Math.floo
 
 const shot = params.get('shot');
 let state;
+let selectedCard = null;
 
 if (shot) {
   state = buildShot(shot, Number.isFinite(seedParam) && seedParam > 0 ? seedParam : 42);
   state.chambers = CHAMBERS;
+  // a staged shot may hold a card up, so the exact preview is part of the picture
+  selectedCard = state.selectedCard ?? null;
 } else {
   state = { screen: 'title', run: createRun(seed), time: 0, hover: null, regions: [], codexTab: 'cards', codexPage: 0, chambers: CHAMBERS };
 }
-
-let selectedCard = null;
 
 function newRun() {
   state.run = createRun(Math.floor(Math.random() * 900000) + 1);
