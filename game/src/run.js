@@ -300,14 +300,21 @@ export function startCombat(run, enemyIds, kind) {
   return combat;
 }
 
-/** Called after a won combat: fold the result back into the run and queue rewards. */
-export function finishCombat(run) {
+/** Fold the fight's HP back into the run: the same ledger entry whether you won or lost. */
+export function settleCombatHp(run) {
   const combat = run.combat;
-  if (!combat) return null;
+  if (!combat) return;
   run.hp = combat.player.hp;
   const hpDelta = run.hp - (run.combatStartHp ?? run.hp);
   if (hpDelta < 0) run.stats.hpLost -= hpDelta;
   else run.stats.hpHealed += hpDelta;
+}
+
+/** Called after a won combat: fold the result back into the run and queue rewards. */
+export function finishCombat(run) {
+  const combat = run.combat;
+  if (!combat) return null;
+  settleCombatHp(run);
   run.stats.kills += combat.enemies.filter((enemy) => enemy.dead).length;
   run.stats.cardsPlayed += combat.cardsPlayed;
   run.stats.damageDealt += combat.damageDealt;

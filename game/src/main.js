@@ -3,7 +3,7 @@
 // The loop draws every frame and passes click regions between render and input.
 
 import { FIELD, SCREEN } from './config.js';
-import { createRun, enterNode, finishCombat, takeReward, buy, buyRemoval, restAction, resolveEvent, usePotion, checkRunEnd, nextReachable } from './run.js';
+import { createRun, enterNode, finishCombat, settleCombatHp, takeReward, buy, buyRemoval, restAction, resolveEvent, usePotion, checkRunEnd, nextReachable } from './run.js';
 import { playCard, endPlayerTurn, firstAlive } from './combat.js';
 import { draw } from './render.js';
 import { createInput } from './input.js';
@@ -132,7 +132,6 @@ function onAction(action) {
     if (id === 'combat-continue') {
       if (combat.over) {
         if (combat.won) {
-          run.hp = combat.player.hp;
           finishCombat(run);
           state.screen = run.reward && run.reward.cards.length + run.reward.relics.length + (run.reward.gold ? 1 : 0) > 0 ? 'reward' : 'map';
           if (combat.kind === 'boss') {
@@ -140,6 +139,8 @@ function onAction(action) {
             state.screen = 'victory';
           }
         } else {
+          // the death is part of the ledger too: the gameover screen must show the HP you died at
+          settleCombatHp(run);
           run.over = true;
           state.screen = 'gameover';
         }
