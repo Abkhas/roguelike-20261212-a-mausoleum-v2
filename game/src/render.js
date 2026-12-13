@@ -201,6 +201,7 @@ function drawMap(ctx, state) {
   text(ctx, `PLAN  ·  FLOOR ${Math.max(1, run.floor)}/${MAP.floors}  ·  ${floorsLeft} TO THE WEIGHT  ·  HP ${run.hp}/${run.maxHp}  ·  GOLD ${run.gold}`, FIELD.width / 2, 68, { size: 11, color: PALETTE.bone, align: 'center', font: FONT.mono });
   text(ctx, `DECK ${run.deck.length}  ·  AVG COST ${run.deck.length ? (deckMath.cost / run.deck.length).toFixed(2) : '0.00'}  ·  WEIGHT ${deckMath.weight}  ·  RAW ATK ${deckMath.atk}  ·  RAW BLK ${deckMath.blk}${deckMath.varies ? `  ·  ${deckMath.varies} VARY` : ''}${nextLine ? `  ·  NEXT ${nextLine}` : ''}`, FIELD.width / 2, 83, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono });
 
+
   // edges
   for (const node of map.nodes.values()) {
     const from = pos(node);
@@ -308,6 +309,9 @@ function drawMap(ctx, state) {
 
   drawDescentRibbon(ctx, run);
   text(ctx, run.reachable.length ? 'CHOOSE A PATH UP' : 'THE TOP', FIELD.width / 2, 632, { size: 12, color: PALETTE.gold, align: 'center', font: FONT.mono });
+  // the exact-math ledger on the road too: the same identities the end screen proves, in the free band
+  // above the legend and below the lowest floor
+  text(ctx, `LEDGER  ·  GOLD ${run.startGold ?? 0} + ${run.stats.goldEarned} EARNED - ${run.stats.goldSpent} SPENT = ${run.gold}${(run.startGold ?? 0) + run.stats.goldEarned - run.stats.goldSpent === run.gold ? '  BALANCED' : ''}  ·  HP ${run.stats.hpHealed} HEALED - ${run.stats.hpLost} LOST = ${run.hp}  ·  PROOF ${runProof(run)}`, FIELD.width / 2, 610, { size: 10, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
 
   if (run.chamber && state.screen === 'map') {
     panel(ctx, 900, 70, 340, 54);
@@ -896,8 +900,14 @@ function drawGameOver(ctx, state) {
   text(ctx, 'you are weighed, and found to be weight', cx, 242, { size: 13, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   text(ctx, `SEED ${run.seed}   ·   FLOOR ${Math.max(1, run.floor)}/${MAP.floors}   ·   KILLS ${run.stats.kills}   ·   GOLD ${run.gold}`, cx, 300, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   text(ctx, `CARDS ${run.stats.cardsPlayed}   ·   DAMAGE ${run.stats.damageDealt}   ·   DECK ${run.deck.length}   ·   RELICS ${run.relics.length}`, cx, 322, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
-  text(ctx, `PROOF ${runProof(run)}`, cx, 348, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono });
-  button(ctx, state, 'again', 'DESCEND AGAIN', cx - 140, 380, 280, 50, { color: PALETTE.bloodBright });
+  // the same exact-math ledger as the victory screen, so a lost run proves itself too
+  const startGold = run.startGold ?? 0;
+  const balances = startGold + run.stats.goldEarned - run.stats.goldSpent === run.gold;
+  text(ctx, `GOLD ${startGold} + ${run.stats.goldEarned} EARNED - ${run.stats.goldSpent} SPENT = ${run.gold}${balances ? '  BALANCED' : ''}`, cx, 338, { size: 11, color: PALETTE.goldBright, align: 'center', font: FONT.mono });
+  const netHp = run.stats.hpHealed - run.stats.hpLost;
+  text(ctx, `HP ${run.stats.hpHealed} HEALED - ${run.stats.hpLost} LOST = ${netHp >= 0 ? '+' : ''}${netHp} NET  ·  ${run.hp}/${run.maxHp} LEFT`, cx, 354, { size: 11, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, `PROOF ${runProof(run)}`, cx, 370, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono });
+  button(ctx, state, 'again', 'DESCEND AGAIN', cx - 140, 392, 280, 50, { color: PALETTE.bloodBright });
   button(ctx, state, 'title', 'TITLE', cx - 70, 446, 140, 40, { color: PALETTE.boneDim });
 }
 
