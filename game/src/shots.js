@@ -129,6 +129,37 @@ export function buildShot(name, seed = 42) {
     pushLog(combat, 'Bone Lattice grants 8 Block.');
     return { screen: 'combat', run, boss: true, light: 0.2, selectedCard: 1 };
   }
+  if (name === 'fork') {
+    // a real fork, priced by the same code the map uses: walk half the descent first so
+    // earlier forks have already sealed roads, then stop on a room with two roads up
+    advanceToFloor(run, 11);
+    let guard = 0;
+    const distinct = () => {
+      const types = run.reachable.map((id) => run.map.nodes.get(id).type);
+      return new Set(types).size === types.length;
+    };
+    while ((run.reachable.length < 2 || !distinct()) && guard < 40) {
+      guard += 1;
+      const options = run.reachable.map((id) => run.map.nodes.get(id)).filter(Boolean);
+      if (!options.length) break;
+      const next = options.find((node) => node.type === 'rest') || options[0];
+      const result = enterNode(run, next.id);
+      if (result.screen === 'combat') {
+        const combat = run.combat;
+        for (const enemy of combat.enemies) {
+          enemy.hp = 0;
+          enemy.dead = true;
+        }
+        combat.over = true;
+        combat.won = true;
+        run.hp = Math.max(12, run.hp - 4);
+        finishCombat(run);
+        run.reward = null;
+      }
+    }
+    giveStarterDeck(run);
+    return { screen: 'map', run };
+  }
   if (name === 'end') {
     advanceToFloor(run, 23);
     giveStarterDeck(run);

@@ -10,6 +10,7 @@ import { CHAMBERS } from './chambers.js';
 import { drawTopBar, drawCombatHud, drawIntent, drawLog, drawDescentRibbon, drawRelicTray, drawPlan } from './hud.js';
 import { intentOf, cardCost, previewCard } from './combat.js';
 import { mendAmount } from './run.js';
+import { forkPrices, priceLine, rivalGhost } from './racing.js';
 
 const region = (state, id, x, y, w, h, data = {}) => {
   state.regions.push({ id, x, y, w, h, ...data });
@@ -204,7 +205,7 @@ function drawMap(ctx, state) {
   const map = run.map;
   const left = 120;
   const right = FIELD.width - 120;
-  const bottom = 610;
+  const bottom = 566;
   const top = 110;
   const floorGap = (bottom - top) / (MAP.floors - 1);
   const colX = (col) => left + (col / 4) * (right - left);
@@ -236,19 +237,23 @@ function drawMap(ctx, state) {
   text(ctx, `DECK ${run.deck.length}  ·  AVG COST ${run.deck.length ? (deckMath.cost / run.deck.length).toFixed(2) : '0.00'}  ·  WEIGHT ${deckMath.weight}  ·  RAW ATK ${deckMath.atk}  ·  RAW BLK ${deckMath.blk}${deckMath.varies ? `  ·  ${deckMath.varies} VARY` : ''}${nextLine ? `  ·  NEXT ${nextLine}` : ''}`, FIELD.width / 2, 83, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono });
 
 
-  // edges
+  // edges: a sealed road is cut, drawn as a dashed ghost that goes nowhere
   for (const node of map.nodes.values()) {
     const from = pos(node);
+    const cut = run.sealed && run.sealed.includes(node.id);
     for (const edgeId of node.edges) {
       const target = map.nodes.get(edgeId);
       const to = pos(target);
       const active = run.reachable.includes(edgeId) && run.currentNodeId === node.id;
-      ctx.strokeStyle = active ? PALETTE.gold : 'rgba(90,82,106,0.45)';
+      ctx.save();
+      if (cut) ctx.setLineDash([3, 6]);
+      ctx.strokeStyle = cut ? 'rgba(111,106,125,0.22)' : active ? PALETTE.gold : 'rgba(90,82,106,0.45)';
       ctx.lineWidth = active ? 2 : 1;
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.lineTo(to.x, to.y);
       ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -259,15 +264,27 @@ function drawMap(ctx, state) {
     const reachable = run.reachable.includes(node.id);
     const here = run.currentNodeId === node.id;
     const visited = node.visited;
+    const sealed = run.sealed && run.sealed.includes(node.id);
     const scry = run.relics.includes('astronomers-eye') && node.floor === run.floor + 1;
     const r = (node.type === 'boss' ? 17 : node.type === 'elite' ? 12 : 9) + (scry ? 2 : 0);
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = visited ? '#2a2434' : reachable ? info.color : '#1d1926';
+    ctx.fillStyle = sealed ? '#131019' : visited ? '#2a2434' : reachable ? info.color : '#1d1926';
     ctx.fill();
-    ctx.strokeStyle = here ? PALETTE.goldBright : reachable ? PALETTE.bone : 'rgba(90,82,106,0.5)';
+    ctx.strokeStyle = sealed ? 'rgba(111,106,125,0.4)' : here ? PALETTE.goldBright : reachable ? PALETTE.bone : 'rgba(90,82,106,0.5)';
     ctx.lineWidth = here ? 2.5 : reachable ? 1.6 : 1;
     ctx.stroke();
+    if (sealed) {
+      // the road not taken, struck: it can never be entered
+      ctx.strokeStyle = 'rgba(224,88,88,0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - r * 0.7, y - r * 0.7);
+      ctx.lineTo(x + r * 0.7, y + r * 0.7);
+      ctx.moveTo(x + r * 0.7, y - r * 0.7);
+      ctx.lineTo(x - r * 0.7, y + r * 0.7);
+      ctx.stroke();
+    }
     if (node.type === 'boss') {
       ctx.fillStyle = PALETTE.gold;
       text(ctx, 'W', x, y + 6, { size: 16, color: '#1a1206', align: 'center', weight: '700', font: FONT.display });
@@ -317,7 +334,7 @@ function drawMap(ctx, state) {
       if (node.edges.length > 1) {
         text(ctx, 'FORK', x, y + r + 13, { size: 8, color: hovered ? PALETTE.goldBright : PALETTE.gold, align: 'center', font: FONT.mono, weight: '700' });
       }
-    } else if (!visited && !here && node.edges.length > 1 && node.floor > run.floor) {
+    } else if (!visited && !here && !sealed && node.edges.length > 1 && node.floor > run.floor) {
       // a fork further up the descent: where a path will split
       text(ctx, 'FORK', x, y + r + 11, { size: 7, color: 'rgba(216,168,79,0.45)', align: 'center', font: FONT.mono });
     }
@@ -335,17 +352,50 @@ function drawMap(ctx, state) {
   for (const [type, label] of legend) {
     ctx.fillStyle = ROOM[type].color;
     ctx.beginPath();
-    ctx.arc(lx, 660, 5, 0, Math.PI * 2);
+    ctx.arc(lx, 678, 5, 0, Math.PI * 2);
     ctx.fill();
-    text(ctx, label, lx + 10, 664, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+    text(ctx, label, lx + 10, 682, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
     lx += 132;
   }
 
   drawDescentRibbon(ctx, run);
-  text(ctx, run.reachable.length ? 'CHOOSE A PATH UP' : 'THE TOP', FIELD.width / 2, 632, { size: 12, color: PALETTE.gold, align: 'center', font: FONT.mono });
+
+  // a fork in frame: both branches priced with the real code, side by side, before the choice
+  const prices = run.reachable.length >= 2 ? forkPrices(run) : [];
+  const ghost = rivalGhost(run);
+  const bandY = 588;
+  if (prices.length === 2) {
+    const w = 618;
+    const gap = 12;
+    const x0 = (FIELD.width - (w * 2 + gap)) / 2;
+    text(ctx, `A FORK IN THE ROAD  ·  BOTH BRANCHES PRICED  ·  THE ONE YOU LEAVE IS SEALED`, FIELD.width / 2, bandY, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono, weight: '700' });
+    prices.forEach((price, index) => {
+      const x = x0 + index * (w + gap);
+      const y = bandY + 6;
+      panel(ctx, x, y, w, 42, { fill: 'rgba(18,15,26,0.94)', edge: index === 0 ? PALETTE.bone : PALETTE.gold });
+      const side = index === 0 ? 'LEFT' : 'RIGHT';
+      const line = priceLine(price, side);
+      text(ctx, line, x + 10, y + 16, { size: 9.5, color: PALETTE.bone, font: FONT.mono, maxWidth: w - 20 });
+      let detail = '';
+      if (price.spoils) detail = `SPOILS ${price.spoils.goldLo}-${price.spoils.goldHi}G + ${price.spoils.cards} CARDS · ENEMY HP ${price.enemyHp} · DECK ${price.deckBefore} → ${price.deckAfter} · RELICS ${price.relicsAfter}`;
+      else if (price.screen === 'rest') detail = `MEND ${price.mend} · OR UPGRADE / REMOVE · DECK ${price.deckBefore}`;
+      else detail = price.note;
+      text(ctx, detail, x + 10, y + 31, { size: 9, color: index === 0 ? PALETTE.boneDim : PALETTE.goldBright, font: FONT.mono, maxWidth: w - 20 });
+      region(state, 'node', x, y, w, 42, { nodeId: price.id });
+    });
+  } else {
+    text(ctx, run.reachable.length ? 'CHOOSE A PATH UP' : 'THE TOP', FIELD.width / 2, bandY + 8, { size: 12, color: PALETTE.gold, align: 'center', font: FONT.mono });
+  }
+
+  // the rival ghost: a named shade on the same mausoleum, with exact numbers, racing you
+  const ghostLine = ghost.dead ? `FALLEN ON FLOOR ${ghost.floor}` : ghost.won ? 'AT THE WEIGHT' : `FLOOR ${ghost.floor} · HP ${ghost.hp}/${ghost.maxHp}`;
+  const floorDelta = ghost.floor - Math.max(1, run.floor);
+  const race = floorDelta > 0 ? `YOU ARE ${floorDelta} BEHIND` : floorDelta < 0 ? `YOU LEAD BY ${-floorDelta}` : 'NECK AND NECK';
+  text(ctx, `RIVAL  ·  ${ghost.name}  ·  ${ghostLine}  ·  ${race}  ·  DECK ${ghost.deck} · RELICS ${ghost.relics}  ·  ONE ROOM PER ROOM YOU ENTER`, FIELD.width / 2, 648, { size: 9.5, color: ghost.dead ? PALETTE.ash : PALETTE.violetBright, align: 'center', font: FONT.mono });
+
   // the exact-math ledger on the road too: the same identities the end screen proves, in the free band
-  // above the legend and below the lowest floor
-  text(ctx, `LEDGER  ·  GOLD ${run.startGold ?? 0} + ${run.stats.goldEarned} EARNED - ${run.stats.goldSpent} SPENT = ${run.gold}${(run.startGold ?? 0) + run.stats.goldEarned - run.stats.goldSpent === run.gold ? '  BALANCED' : ''}  ·  HP ${run.stats.hpHealed} HEALED - ${run.stats.hpLost} LOST = ${run.hp}  ·  PROOF ${runProof(run)}`, FIELD.width / 2, 610, { size: 10, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  // above the ribbon and below the rival
+  text(ctx, `LEDGER  ·  GOLD ${run.startGold ?? 0} + ${run.stats.goldEarned} EARNED - ${run.stats.goldSpent} SPENT = ${run.gold}${(run.startGold ?? 0) + run.stats.goldEarned - run.stats.goldSpent === run.gold ? '  BALANCED' : ''}  ·  HP ${run.stats.hpHealed} HEALED - ${run.stats.hpLost} LOST = ${run.hp}  ·  PROOF ${runProof(run)}`, FIELD.width / 2, 660, { size: 9, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
 
   if (run.chamber && state.screen === 'map') {
     panel(ctx, 900, 70, 340, 54);
@@ -601,6 +651,10 @@ function drawCombat(ctx, state) {
     const left = Math.max(0, MAP.bossFloor - Math.max(1, run.floor));
     text(ctx, `THE SUMMIT  ·  THE ROAD ${Math.max(1, run.floor)}/${MAP.floors}  ·  ${left} TO THE WEIGHT`, FIELD.width / 2, 94, { size: 11, color: PALETTE.gold, align: 'center', font: FONT.mono });
     text(ctx, 'THE WEIGHT', FIELD.width / 2, 124, { size: 26, color: PALETTE.bone, align: 'center', font: FONT.display, weight: '700' });
+    // the race at the summit: the rival's exact position, from the same replay the map shows
+    const ghost = rivalGhost(run);
+    const behind = Math.max(1, run.floor) - ghost.floor;
+    text(ctx, `RIVAL  ·  ${ghost.name}  ·  F${ghost.floor}${ghost.dead ? '  ·  FALLEN' : `  ·  HP ${ghost.hp}/${ghost.maxHp}${ghost.won ? '  ·  ALSO AT THE WEIGHT' : behind > 0 ? `  ·  ${behind} FLOORS BEHIND YOU` : '  ·  AT YOUR HEEL'}`}`, FIELD.width / 2, 148, { size: 10, color: ghost.dead ? PALETTE.ash : PALETTE.violetBright, align: 'center', font: FONT.mono });
   }
   // the spec strip: every count read from the data, in the free corner above END TURN
   text(ctx, `THE SPEC  ·  ${CARD_BY_ID.size} CARDS  ·  ${RELIC_BY_ID.size} RELICS  ·  ${ENEMY_BY_ID.size} ENEMIES  ·  ${CHAMBERS.length} CHAMBERS`, FIELD.width - 18, 566, { size: 9, color: PALETTE.ash, align: 'right', font: FONT.mono });

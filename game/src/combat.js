@@ -30,7 +30,7 @@ export function createCombat({ deck, enemyIds, relics = [], random, maxHp, hp, b
       statuses: { resolve: 0, ballast: 0, regen: 0, thorns: 0, ...playerStatuses },
       powers: { extraEnergy: 0, extraDraw: 0, mireAura: 0 },
     },
-    enemies: enemyIds.map((id, index) => makeEnemy(enemyById(id), index)),
+    enemies: enemyIds.map((id, index) => makeEnemy(enemyById(id), index, random)),
     hand: [],
     drawPile: random.shuffle(deck.map((entry, index) => (typeof entry === 'string' ? makeCard(entry, false, `${entry}-${index}`) : entry))),
     discardPile: [],
@@ -47,14 +47,14 @@ export function createCombat({ deck, enemyIds, relics = [], random, maxHp, hp, b
     damageDealt: 0,
     blockGainedThisTurn: 0,
   };
-  for (const enemy of combat.enemies) enemy.random = random;
   random.shuffle(combat.drawPile);
   return combat;
 }
 
-function makeEnemy(def, index) {
+function makeEnemy(def, index, random) {
   const hp = Math.round((def.hp[0] + def.hp[1]) / 2);
   const enemy = {
+    random,
     def,
     id: def.id,
     name: def.name,

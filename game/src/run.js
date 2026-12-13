@@ -24,6 +24,7 @@ export function createRun(seed) {
     floor: 0,
     currentNodeId: null,
     reachable: map.floors[0].map((node) => node.id),
+    sealed: [],
     map,
     hp: RUN.maxHp,
     maxHp: RUN.maxHp,
@@ -158,21 +159,41 @@ function relicReward(run) {
   return choice;
 }
 
+/** The exact purse a won fight can pay, as bounds: the fork prints them before you choose. */
+export function rewardGoldRange(run, kind) {
+  let lo = 0;
+  let hi = 0;
+  if (kind === 'battle') {
+    lo = 12 + run.floor;
+    hi = 22 + run.floor;
+  } else if (kind === 'elite') {
+    lo = 28 + run.floor;
+    hi = 40 + run.floor;
+    if (hasRelic(run, 'ossuary-key')) {
+      lo += 20;
+      hi += 20;
+    }
+  } else if (kind === 'boss') {
+    lo = 100;
+    hi = 100;
+  }
+  return [lo, hi];
+}
+
 export function buildRewards(run, kind) {
   const reward = { gold: 0, cards: [], relics: [], potion: null, curse: null, taken: { gold: false, card: false, relic: false, potion: false } };
+  const [goldLo, goldHi] = rewardGoldRange(run, kind);
+  // only a fight with a purse draws: an empty range must not consume the stream
+  if (goldHi > 0) reward.gold = kind === 'boss' ? goldHi : run.random.int(goldLo, goldHi);
   if (kind === 'battle') {
-    reward.gold = run.random.int(12, 22) + run.floor;
     reward.cards = cardReward(run);
     if (run.random.chance(0.25)) reward.relics.push(relicReward(run));
     if (run.random.chance(0.12)) reward.potion = run.random.pick(['tonic', 'salve', 'oil']);
   } else if (kind === 'elite') {
-    reward.gold = run.random.int(28, 40) + run.floor;
     reward.cards = cardReward(run);
     reward.relics.push(relicReward(run));
-    if (hasRelic(run, 'ossuary-key')) reward.gold += 20;
     if (run.random.chance(0.3)) reward.potion = run.random.pick(['tonic', 'salve', 'oil']);
   } else if (kind === 'boss') {
-    reward.gold = 100;
     reward.cards = cardReward(run, 'rare');
     reward.relics.push(run.relics.includes('the-weight-bearer') ? 'the-empty-throne' : 'the-weight-bearer');
     reward.potion = run.random.pick(['tonic', 'salve', 'oil']);
@@ -336,6 +357,13 @@ export function finishCombat(run) {
 export function enterNode(run, nodeId) {
   const node = run.map.nodes.get(nodeId);
   if (!node) return null;
+  // leaving a fork seals every road not taken: the other branch is struck from the map
+  // (the entry row counts as a fork when it offers more than one way in)
+  const leaving = run.currentNodeId ? run.map.nodes.get(run.currentNodeId) : null;
+  if ((leaving && leaving.edges.length > 1) || (!leaving && run.reachable.length > 1)) {
+    run.sealed = run.sealed || [];
+    for (const id of run.reachable) if (id !== nodeId && !run.sealed.includes(id)) run.sealed.push(id);
+  }
   run.currentNodeId = nodeId;
   run.floor = node.floor;
   run.stats.floors = Math.max(run.stats.floors, node.floor);

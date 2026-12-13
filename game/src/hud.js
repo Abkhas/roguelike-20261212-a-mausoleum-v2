@@ -313,8 +313,8 @@ export function drawDescentRibbon(ctx, run) {
     ctx.fill();
   }
   const left = Math.max(0, MAP.bossFloor - Math.max(1, run.floor));
-  // the road, named: what it is, where it starts and ends, and how far is left
-  text(ctx, 'ENTRY', x, y - 8, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
-  text(ctx, 'THE WEIGHT', x + w, y - 8, { size: 9, color: PALETTE.gold, align: 'right', font: FONT.mono });
-  text(ctx, `THE ROAD  ·  FLOOR ${Math.max(1, run.floor)}/${MAP.floors}  ·  ${left} TO THE WEIGHT`, x + w / 2, y - 8, { size: 9, color: left === 0 ? PALETTE.goldBright : PALETTE.bone, align: 'center', font: FONT.mono, weight: '600' });
+  // the road, named under the bar: what it is, where it starts and ends, and how far is left
+  text(ctx, 'ENTRY', x, y + 22, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+  text(ctx, 'THE WEIGHT', x + w, y + 22, { size: 9, color: PALETTE.gold, align: 'right', font: FONT.mono });
+  text(ctx, `THE ROAD  ·  FLOOR ${Math.max(1, run.floor)}/${MAP.floors}  ·  ${left} TO THE WEIGHT`, x + w / 2, y + 22, { size: 9, color: left === 0 ? PALETTE.goldBright : PALETTE.bone, align: 'center', font: FONT.mono, weight: '600' });
 }

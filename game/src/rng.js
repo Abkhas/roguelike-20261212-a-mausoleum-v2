@@ -31,5 +31,16 @@ export function createRandom(seed) {
     }
     return entries[entries.length - 1].value;
   };
+  // The stream's position, so a preview can run the real code on a copy without
+  // disturbing the run: clone() returns an independent generator at the same point.
+  random.state = () => a;
+  random.restore = (state) => {
+    a = state | 0;
+  };
+  random.clone = () => {
+    const copy = createRandom(0);
+    copy.restore(a);
+    return copy;
+  };
   return random;
 }

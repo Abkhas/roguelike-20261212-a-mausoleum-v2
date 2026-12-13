@@ -1,6 +1,6 @@
 [
-  { "name": "0-cover.png", "query": "?shot=cover&seed=7" },
-  { "name": "1-map.jpg", "query": "?shot=map&seed=7" },
-  { "name": "2-combat.png", "query": "?shot=combat&seed=7" },
+  { "name": "0-cover.jpg", "query": "?shot=cover&seed=7" },
+  { "name": "1-fork.jpg", "query": "?shot=fork&seed=7" },
+  { "name": "2-boss.jpg", "query": "?shot=boss&seed=7" },
   { "name": "3-end.jpg", "query": "?shot=end&seed=7" }
 ]
