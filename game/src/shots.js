@@ -59,7 +59,7 @@ export function buildShot(name, seed = 42) {
     // the cover: a real, bright, dense mid-fight, staged with the same code the game runs
     advanceToFloor(run, 12);
     giveStarterDeck(run);
-    for (const id of ['marble-heart', 'star-spindle', 'penitent-band']) addRelic(run, id);
+    for (const id of ['marble-heart', 'star-spindle', 'penitent-band', 'cracked-lens', 'grave-candle', 'black-rosary', 'plumb-bob']) addRelic(run, id);
     run.floor = 12;
     startCombat(run, ['bone-picker', 'grave-moth', 'ledger-imp'], 'battle');
     const combat = run.combat;
@@ -81,12 +81,19 @@ export function buildShot(name, seed = 42) {
     combat.enemies[1].hp = Math.max(4, Math.round(combat.enemies[1].maxHp * 0.7));
     combat.enemies[2].hp = Math.max(4, Math.round(combat.enemies[2].maxHp * 0.35));
     for (const enemy of combat.enemies) enemy.statuses.exposed = 1;
-    run.potions = ['salve', 'oil'];
+    combat.enemies[0].statuses.mire = 2;
+    combat.enemies[1].statuses.weak = 1;
+    combat.enemies[2].statuses.vulnerable = 1;
+    combat.player.statuses.regen = 2;
+    combat.player.powers.extraDraw = 1;
+    run.potions = ['salve', 'oil', 'tonic'];
     pushLog(combat, 'CHAIN 3: +1 Energy.');
     pushLog(combat, 'Graveblow strikes for 11.');
     pushLog(combat, 'Bone Lattice grants 8 Block.');
+    pushLog(combat, 'Mire settles on the Bone Picker (2).');
+    pushLog(combat, 'The Ledger Imp flinches, vulnerable.');
     // a card is held up, so the exact preview line and the per-enemy chips are on the cover too
-    return { screen: 'combat', run, light: 0.16, selectedCard: 2 };
+    return { screen: 'combat', run, light: 0.24, selectedCard: 2 };
   }
   if (name === 'boss') {
     advanceToFloor(run, 23);

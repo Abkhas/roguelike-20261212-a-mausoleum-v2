@@ -68,12 +68,44 @@ function panel(ctx, x, y, w, h, { fill = 'rgba(20,17,28,0.92)', edge = PALETTE.s
 }
 
 function background(ctx, t, light = 0.05) {
+  const bright = light > 0.1;
   const g = ctx.createLinearGradient(0, 0, 0, FIELD.height);
-  g.addColorStop(0, '#0b0a12');
-  g.addColorStop(0.55, '#0d0b14');
-  g.addColorStop(1, '#120e17');
+  if (bright) {
+    // the cover's material: candlelit stone instead of the plain night vault
+    g.addColorStop(0, '#171221');
+    g.addColorStop(0.5, '#1b1420');
+    g.addColorStop(1, '#231826');
+  } else {
+    g.addColorStop(0, '#0b0a12');
+    g.addColorStop(0.55, '#0d0b14');
+    g.addColorStop(1, '#120e17');
+  }
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+  if (bright) {
+    // stone courses: block seams with a lit top edge, so the wall reads as masonry
+    for (let row = 0; row < 7; row += 1) {
+      const y = 72 + row * 82;
+      ctx.fillStyle = 'rgba(255,226,178,0.05)';
+      ctx.fillRect(0, y, FIELD.width, 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, y + 2, FIELD.width, 3);
+      for (let col = 0; col < 9; col += 1) {
+        const x = ((row % 2) * 64 + col * 128 + 40) % FIELD.width;
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.fillRect(x, y - 3, 2, 82);
+      }
+    }
+    // dust motes drifting in the candlelight, deterministic in time
+    for (let i = 0; i < 90; i += 1) {
+      const seed = Math.sin(i * 12.9898) * 43758.5453;
+      const sx = (seed - Math.floor(seed)) * FIELD.width;
+      const sy = ((seed * 7.13 - Math.floor(seed * 7.13)) * FIELD.height + t * (6 + (i % 5))) % FIELD.height;
+      const a = 0.05 + 0.09 * ((i % 7) / 7);
+      ctx.fillStyle = `rgba(232,206,150,${a})`;
+      ctx.fillRect(sx, sy, 1.6, 1.6);
+    }
+  }
   // faint vault lines
   ctx.strokeStyle = 'rgba(58,51,72,0.28)';
   ctx.lineWidth = 1;
@@ -92,15 +124,16 @@ function background(ctx, t, light = 0.05) {
     ctx.stroke();
   }
   // candle glow: a chamber can burn brighter (the cover scene does)
-  const glow = ctx.createRadialGradient(640, 300, 40, 640, 300, light > 0.1 ? 700 : 520);
+  const glow = ctx.createRadialGradient(640, 300, 40, 640, 300, bright ? 760 : 520);
   glow.addColorStop(0, `rgba(216,168,79,${light})`);
+  glow.addColorStop(0.5, `rgba(196,132,64,${light * (bright ? 0.5 : 0.3)})`);
   glow.addColorStop(1, 'rgba(216,168,79,0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   // vignette: the field sinks into the dark at its edges
   const vig = ctx.createRadialGradient(640, 340, 240, 640, 340, 780);
   vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, `rgba(0,0,0,${light > 0.1 ? 0.3 : 0.5})`);
+  vig.addColorStop(1, `rgba(0,0,0,${bright ? 0.26 : 0.5})`);
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
 }
