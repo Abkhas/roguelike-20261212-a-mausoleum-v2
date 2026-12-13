@@ -1,4 +1,4 @@
-// The 40 enemies of MAUSOLEUM OF WEIGHT: 24 hall-dwellers, 15 chapels' worth of elites,
+// The 43 enemies of MAUSOLEUM OF WEIGHT: 24 hall-dwellers, 18 chapels' worth of elites,
 // and THE WEIGHT at the top. Each enemy is a data record; `moves` are its turns, each with
 // an intent the HUD shows before it acts. `pattern: 'cycle'` walks the list in order,
 // otherwise the engine picks by weight and avoids the same move three times in a row.
@@ -376,6 +376,37 @@ export const ENEMIES = [
       X('Drag', { burden: 4 }),
       A('Impact', 7, { hits: 3 }),
       D('Terminal Velocity', 14, { buff: { strength: 2 } }),
+    ],
+  },
+
+  {
+    id: 'hedgewright', name: 'HEDGEWRIGHT', tier: 'elite', hp: [84, 92], sigil: 'staff', hue: '#5d7a4a',
+    moves: [
+      A('Prune', 12),
+      D('Bramble', 16),
+      X('Thorns', { burden: 2, frail: 1 }),
+      B('Trellis', { strength: 3 }),
+      A('Scythe Sweep', 8, { hits: 2 }),
+    ],
+  },
+  {
+    id: 'kilnbound', name: 'KILNBOUND', tier: 'elite', hp: [92, 100], sigil: 'flame', hue: '#a3453c',
+    moves: [
+      A('Stoke', 9, { hits: 2 }),
+      D('Firebrick', 18),
+      X('Slag', { vulnerable: 2 }),
+      A('Kiln Blast', 20, { weight: 0.5 }),
+      B('Bellows', { strength: 4 }),
+    ],
+  },
+  {
+    id: 'skypost', name: 'SKYPOST', tier: 'elite', hp: [78, 86], sigil: 'wing', hue: '#6f8fb8',
+    moves: [
+      A('Signal Flare', 7, { hits: 3 }),
+      D('Watch', 15),
+      X('Beacon', { weaken: 2, burden: 1 }),
+      B('Relay', { strength: 3 }),
+      A('Long Fall', 18, { weight: 0.5 }),
     ],
   },
 

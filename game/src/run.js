@@ -218,7 +218,7 @@ export function takeReward(run, reward, choice) {
 // ---------------------------------------------------------------- encounters
 
 const ELITE_FLOORS = new Set([8, 12, 17, 20]);
-const BOSS_ENCOUNTERS = ['the-weighing-man', 'the-bone-organ', 'marble-colossus'];
+const BOSS_ENCOUNTERS = ['the-weighing-man', 'the-bone-organ', 'marble-colossus', 'hedgewright', 'kilnbound', 'skypost'];
 
 export function encounterFor(run, node) {
   if (node.type === 'boss') return ['the-weight'];
