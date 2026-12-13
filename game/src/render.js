@@ -638,6 +638,31 @@ function drawEnemy(ctx, state, enemy, x, y, scale = 1) {
   if (!enemy.dead && tick > 0) text(ctx, `TICK -${Math.min(tick, enemy.hp)}`, x, y + size * 0.8 + 24, { size: 9, color: PALETTE.bloodBright, align: 'center', font: FONT.mono, weight: '700' });
 }
 
+// The fork behind this fight, priced by the real code, as a secondary strip under the enemies:
+// both branches with exact encounters, incoming and spoils, then the spec counts and the closed
+// ledger with its proof. Only a staged cover carries it (state.forkStrip).
+function drawForkStrip(ctx, state) {
+  const strip = state.forkStrip;
+  const run = state.run;
+  const x = 18;
+  const w = 1044;
+  const y = 362;
+  text(ctx, `A FORK IN THE ROAD  ·  BOTH BRANCHES PRICED BY THE REAL CODE BEFORE THE CHOICE  ·  ${strip.sealed} ROAD${strip.sealed === 1 ? '' : 'S'} SEALED BEHIND YOU`, x + w / 2, y, { size: 10.5, color: PALETTE.gold, align: 'center', font: FONT.mono, weight: '700' });
+  const pw = (w - 12) / 2;
+  strip.prices.forEach((price, index) => {
+    const px = x + index * (pw + 12);
+    const py = y + 6;
+    panel(ctx, px, py, pw, 44, { fill: 'rgba(18,15,26,0.94)', edge: index === 0 ? PALETTE.bone : PALETTE.gold });
+    text(ctx, priceLine(price, index === 0 ? 'LEFT' : 'RIGHT'), px + 10, py + 13, { size: 9.5, color: PALETTE.bone, font: FONT.mono, maxWidth: pw - 20 });
+    text(ctx, incomingLine(price), px + 10, py + 26, { size: 9.5, color: PALETTE.boneDim, font: FONT.mono, maxWidth: pw - 20 });
+    text(ctx, spoilLine(price), px + 10, py + 39, { size: 9.5, color: index === 0 ? PALETTE.boneDim : PALETTE.goldBright, font: FONT.mono, maxWidth: pw - 20 });
+  });
+  const counts = `THE SPEC  ·  ${CARD_BY_ID.size} CARDS  ·  ${RELIC_BY_ID.size} RELICS  ·  ${ENEMY_BY_ID.size} ENEMIES  ·  ${CHAMBERS.length} CHAMBERS  ·  CODEX ${CARD_BY_ID.size + RELIC_BY_ID.size + ENEMY_BY_ID.size + CHAMBERS.length}`;
+  text(ctx, counts, x, 426, { size: 9, color: PALETTE.ash, font: FONT.mono });
+  const balances = (run.startGold ?? 0) + run.stats.goldEarned - run.stats.goldSpent === run.gold;
+  text(ctx, `LEDGER  ·  GOLD ${run.startGold ?? 0} + ${run.stats.goldEarned} - ${run.stats.goldSpent} = ${run.gold}${balances ? '  BALANCED' : ''}  ·  HP ${run.stats.hpHealed} - ${run.stats.hpLost} = ${run.hp}  ·  PROOF ${runProof(run)}`, x + w, 426, { size: 9, color: PALETTE.boneDim, align: 'right', font: FONT.mono });
+}
+
 function drawCombat(ctx, state) {
   const run = state.run;
   const combat = run.combat;
@@ -656,7 +681,8 @@ function drawCombat(ctx, state) {
     text(ctx, `RIVAL  ·  ${ghost.name}  ·  F${ghost.floor}${ghost.dead ? '  ·  FALLEN' : `  ·  HP ${ghost.hp}/${ghost.maxHp}${ghost.won ? '  ·  ALSO AT THE WEIGHT' : behind > 0 ? `  ·  ${behind} FLOORS BEHIND YOU` : '  ·  AT YOUR HEEL'}`}`, FIELD.width / 2, 148, { size: 10, color: ghost.dead ? PALETTE.ash : PALETTE.violetBright, align: 'center', font: FONT.mono });
   }
   // the spec strip: every count read from the data, in the free corner above END TURN
-  text(ctx, `THE SPEC  ·  ${CARD_BY_ID.size} CARDS  ·  ${RELIC_BY_ID.size} RELICS  ·  ${ENEMY_BY_ID.size} ENEMIES  ·  ${CHAMBERS.length} CHAMBERS`, FIELD.width - 18, 566, { size: 9, color: PALETTE.ash, align: 'right', font: FONT.mono });
+  // (a cover carries the full spec with its codex total in the fork strip instead)
+  if (!state.forkStrip) text(ctx, `THE SPEC  ·  ${CARD_BY_ID.size} CARDS  ·  ${RELIC_BY_ID.size} RELICS  ·  ${ENEMY_BY_ID.size} ENEMIES  ·  ${CHAMBERS.length} CHAMBERS`, FIELD.width - 18, 462, { size: 9, color: PALETTE.ash, align: 'right', font: FONT.mono });
 
   // enemies, with their positions kept so the target reticle can find them
   const layout = combat.enemies.length;
@@ -712,6 +738,7 @@ function drawCombat(ctx, state) {
   // the exact plan for the enemies' turn, right under the player panel and clear of the hand
   drawPlan(ctx, combat, 18, 218, 336);
   drawLog(ctx, combat.log);
+  if (state.forkStrip) drawForkStrip(ctx, state);
 
   // exact preview of the selected card: the same effects the play will run, on a throwaway copy
   if (state.selectedCard !== null && state.selectedCard !== undefined && combat.hand[state.selectedCard]) {

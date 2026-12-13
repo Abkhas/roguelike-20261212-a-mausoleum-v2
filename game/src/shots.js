@@ -2,9 +2,10 @@
 // a real run (same code as play), advances it to the wanted moment and returns the screen
 // state. The scenes are deterministic for a given seed so a screenshot can be repeated.
 
-import { createRun, enterNode, startCombat, finishCombat, buildRewards, addRelic, addCard } from './run.js';
+import { createRun, enterNode, startCombat, finishCombat, buildRewards, addRelic, addCard, encounterFor } from './run.js';
 import { makeCard } from './cards.js';
 import { pushLog } from './combat.js';
+import { forkPrices } from './racing.js';
 
 function advanceToFloor(run, floor) {
   let guard = 0;
@@ -119,12 +120,36 @@ export function buildShot(name, seed = 42) {
     }
     giveStarterDeck(run);
     if (name === 'cover') {
-      // the cover is the whole loop in one frame: the fork with both branches priced, the
-      // struck roads behind it, the rival on the same road, a full deck and a relic tray,
-      // on the bright candlelit stone the cover uses
+      // the cover leads with the live turn: price the fork with the real code, take one branch,
+      // then stage the hand and energy the fight opened on. The priced fork rides along as a
+      // secondary strip, so one frame holds the choice and the fight it became.
       for (const id of ['marble-heart', 'star-spindle', 'penitent-band', 'plumb-bob']) addRelic(run, id);
       run.potions = ['salve', 'oil'];
-      return { screen: 'map', run, light: 0.34 };
+      const prices = forkPrices(run);
+      const options = run.reachable.map((id) => run.map.nodes.get(id)).filter(Boolean);
+      const taken = options.find((node) => node.type === 'battle') || options.find((node) => node.type === 'hall') || options.find((node) => node.type === 'elite') || options[0];
+      enterNode(run, taken.id);
+      if (!run.combat) startCombat(run, encounterFor(run, taken), 'battle');
+      const combat = run.combat;
+      combat.hand = [
+        makeCard('graveblow', true, 'cover-1'),
+        makeCard('comet-tail', true, 'cover-2'),
+        makeCard('bone-lattice', false, 'cover-3'),
+        makeCard('flagellant', false, 'cover-4'),
+        makeCard('star-chart', false, 'cover-5'),
+      ];
+      combat.player.energy = 3;
+      combat.player.block = 6;
+      combat.player.burden = 3;
+      combat.player.statuses.resolve = 1;
+      combat.chain = 1;
+      return {
+        screen: 'combat',
+        run,
+        light: 0.34,
+        selectedCard: 1,
+        forkStrip: prices.length === 2 ? { prices, sealed: (run.sealed || []).length } : null,
+      };
     }
     return { screen: 'map', run };
   }
