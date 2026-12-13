@@ -239,7 +239,7 @@ export function drawLog(ctx, lines) {
 /** The named relic tray: every relic that is working for you, by name, in the free right column. */
 export function drawRelicTray(ctx, run, x, y) {
   const shown = run.relics.slice(0, 12);
-  text(ctx, `RELICS ${run.relics.length}`, x, y, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
+  text(ctx, `RELIC TRAY  ·  ${run.relics.length}`, x, y, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
   let ry = y + 18;
   for (const id of shown) {
     const relic = RELIC_BY_ID.get(id);
@@ -273,8 +273,9 @@ export function drawDescentRibbon(ctx, run) {
     ctx.arc(fx, y + 3, floor === MAP.bossFloor ? 5 : 3, 0, Math.PI * 2);
     ctx.fill();
   }
+  const left = Math.max(0, MAP.bossFloor - Math.max(1, run.floor));
+  // the road, named: what it is, where it starts and ends, and how far is left
   text(ctx, 'ENTRY', x, y - 8, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
   text(ctx, 'THE WEIGHT', x + w, y - 8, { size: 9, color: PALETTE.gold, align: 'right', font: FONT.mono });
-  const left = Math.max(0, MAP.bossFloor - Math.max(1, run.floor));
-  text(ctx, `FLOOR ${Math.max(1, run.floor)}/${MAP.floors}  ·  ${left} TO THE WEIGHT`, x + w / 2, y - 8, { size: 9, color: left === 0 ? PALETTE.goldBright : PALETTE.bone, align: 'center', font: FONT.mono, weight: '600' });
+  text(ctx, `THE ROAD  ·  FLOOR ${Math.max(1, run.floor)}/${MAP.floors}  ·  ${left} TO THE WEIGHT`, x + w / 2, y - 8, { size: 9, color: left === 0 ? PALETTE.goldBright : PALETTE.bone, align: 'center', font: FONT.mono, weight: '600' });
 }

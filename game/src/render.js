@@ -155,9 +155,10 @@ function drawTitle(ctx, state) {
   button(ctx, state, 'codex', 'CODEX', cx - 150, 446, 145, 44, { color: PALETTE.boneDim });
   button(ctx, state, 'help', 'HOW TO PLAY', cx + 5, 446, 145, 44, { color: PALETTE.boneDim });
 
-  // the spec strip: every count read from the data, never a hand-typed number
-  text(ctx, `${CARD_BY_ID.size} CARDS · ${RELIC_BY_ID.size} RELICS · ${ENEMY_BY_ID.size} ENEMIES · ${CHAMBERS.length} CHAMBERS`, cx, 540, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
-  text(ctx, `${MAP.floors} FLOORS · ONE BOSS · THE WEIGHT`, cx, 562, { size: 12, color: PALETTE.gold, align: 'center', font: FONT.mono });
+  // the spec: every count read from the data, never a hand-typed number, under a named header
+  text(ctx, 'THE SPEC', cx, 524, { size: 10, color: PALETTE.gold, align: 'center', font: FONT.mono, weight: '700' });
+  text(ctx, `${CARD_BY_ID.size} CARDS · ${RELIC_BY_ID.size} RELICS · ${ENEMY_BY_ID.size} ENEMIES · ${CHAMBERS.length} CHAMBERS`, cx, 546, { size: 12, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, `${MAP.floors} FLOORS · ONE BOSS · THE WEIGHT`, cx, 566, { size: 12, color: PALETTE.gold, align: 'center', font: FONT.mono });
   text(ctx, 'the descent only goes up', cx, 650, { size: 11, color: PALETTE.ash, align: 'center', font: FONT.mono });
 }
 
