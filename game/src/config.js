@@ -26,6 +26,7 @@ export const COMBAT = {
   crushEnergyLoss: 1,
   crushDamage: 3,
   shedPerTurn: 1,
+  echoGate: 3,
 };
 
 /** The player's starting state. */

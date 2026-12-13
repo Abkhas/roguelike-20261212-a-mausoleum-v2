@@ -4,7 +4,7 @@
 
 import { createRun, enterNode, startCombat, finishCombat, buildRewards, addRelic, addCard, encounterFor } from './run.js';
 import { makeCard } from './cards.js';
-import { pushLog } from './combat.js';
+import { pushLog, playCard, firstAlive } from './combat.js';
 import { forkPrices } from './racing.js';
 
 function advanceToFloor(run, floor) {
@@ -78,6 +78,8 @@ export function buildShot(name, seed = 42) {
     combat.player.energy = 4;
     combat.player.energyGained = 1;
     combat.chain = 2;
+    combat.echoGate = 2;
+    combat.echoes = 1;
     combat.player.burden = 7;
     combat.player.block = 12;
     combat.player.statuses.resolve = 2;
@@ -137,17 +139,21 @@ export function buildShot(name, seed = 42) {
         makeCard('bone-lattice', false, 'cover-3'),
         makeCard('flagellant', false, 'cover-4'),
         makeCard('star-chart', false, 'cover-5'),
+        makeCard('plumb-line', true, 'cover-6'),
+        makeCard('ichor', false, 'cover-7'),
       ];
-      combat.player.energy = 3;
+      combat.player.energy = 4;
       combat.player.block = 6;
-      combat.player.burden = 3;
+      combat.player.burden = 2;
       combat.player.statuses.resolve = 1;
-      combat.chain = 1;
+      // the live turn: three real plays through the engine, so the chain, the Echo Gate
+      // and the energy left are the fight's own numbers, not staged ones
+      for (let i = 0; i < 3 && !combat.over; i += 1) playCard(combat, 0, firstAlive(combat));
       return {
         screen: 'combat',
         run,
         light: 0.34,
-        selectedCard: 1,
+        selectedCard: 0,
         forkStrip: prices.length === 2 ? { prices, sealed: (run.sealed || []).length } : null,
       };
     }

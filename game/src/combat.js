@@ -46,6 +46,9 @@ export function createCombat({ deck, enemyIds, relics = [], random, maxHp, hp, b
     chain: 0,
     damageDealt: 0,
     blockGainedThisTurn: 0,
+    echoGate: 0,
+    echoOpen: false,
+    echoes: 0,
   };
   random.shuffle(combat.drawPile);
   return combat;
@@ -432,6 +435,8 @@ export function previewCard(combat, card, target) {
     runEffects(sim, [['dmg', 4]], simTarget);
   }
   runEffects(sim, card.fx || [], simTarget);
+  // an open Echo Gate runs the effects a second time: the preview runs them on the same copy
+  if (combat.echoOpen) runEffects(sim, card.fx || [], simTarget);
   sim.enemies.forEach((e, i) => {
     const before = combat.enemies[i];
     const dealt = Math.max(0, before.hp + before.block - (e.hp + e.block));
@@ -448,6 +453,8 @@ export function previewCard(combat, card, target) {
   out.energy = sim.player.energy - combat.player.energy;
   // the play completes the chain: every third card in a turn refunds 1 Energy
   out.chain = (combat.chain + 1) % 3 === 0 ? 1 : 0;
+  // an open gate doubles this play, so the preview says so before the click
+  out.echo = !!combat.echoOpen;
   return out;
 }
 
@@ -466,7 +473,26 @@ export function playCard(combat, index, target) {
     runEffects(combat, [['dmg', 4]], target);
   }
   if (card.type === 'attack') combat.firstAttackPlayed = true;
+  const echo = combat.echoOpen;
   runEffects(combat, card.fx || [], target);
+  // The Echo Gate: every third card played opens it, and the next card's effects run a
+  // second time for free. An echo never feeds the gate, so it can never echo itself.
+  if (echo) {
+    combat.echoOpen = false;
+    combat.echoes += 1;
+    runEffects(combat, card.fx || [], target);
+    pushLog(combat, `ECHO: ${card.name} answers itself.`);
+  }
+  // a card that opened the gate does not also fill it: the meter starts again at 0
+  if (!combat.echoOpen) {
+    combat.echoGate = (combat.echoGate || 0) + 1;
+    if (combat.echoGate >= COMBAT.echoGate) {
+      combat.echoGate = 0;
+      combat.echoOpen = true;
+      combat.events.push({ type: 'echoGate' });
+      pushLog(combat, 'ECHO GATE OPEN: the next card echoes.');
+    }
+  }
   combat.cardsPlayed += 1;
   combat.firstCardPlayed = true;
   // the chain: every third card in one turn pays 1 Energy back

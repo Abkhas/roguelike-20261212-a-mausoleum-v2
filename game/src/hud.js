@@ -192,6 +192,34 @@ export function drawCombatHud(ctx, combat, run) {
   text(ctx, `· +1 ENERGY AT ${nextPayoff}`, x + 58, y + 68, { size: 10, color: PALETTE.boneDim, font: FONT.mono });
 }
 
+/** The Echo Gate: a real meter of the fight. Every third card opens it; the next card runs twice. */
+export function drawEchoGate(ctx, combat, x, y, w) {
+  const open = !!combat.echoOpen;
+  const filled = open ? COMBAT.echoGate : (combat.echoGate || 0);
+  ctx.fillStyle = open ? 'rgba(40,26,18,0.92)' : 'rgba(16,13,24,0.86)';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 46, 5);
+  ctx.fill();
+  ctx.strokeStyle = open ? PALETTE.goldBright : PALETTE.stoneEdge;
+  ctx.lineWidth = open ? 1.6 : 1;
+  ctx.stroke();
+  text(ctx, 'ECHO GATE', x + 8, y + 13, { size: 9, color: open ? PALETTE.goldBright : PALETTE.boneDim, font: FONT.mono, weight: '700' });
+  // the pips: one per card, lit as the meter fills, all lit while the gate is open
+  const pipW = 14;
+  for (let i = 0; i < COMBAT.echoGate; i += 1) {
+    const px = x + 8 + i * (pipW + 4);
+    const lit = i < filled;
+    ctx.fillStyle = lit ? (open ? PALETTE.goldBright : PALETTE.tealBright) : PALETTE.stoneLight;
+    ctx.fillRect(px, y + 20, pipW, 8);
+    if (lit) {
+      ctx.strokeStyle = open ? PALETTE.gold : PALETTE.teal;
+      ctx.strokeRect(px + 0.5, y + 20.5, pipW - 1, 7);
+    }
+  }
+  text(ctx, open ? `${COMBAT.echoGate}/${COMBAT.echoGate} · NEXT CARD RUNS TWICE` : `${combat.echoGate || 0}/${COMBAT.echoGate} · +1 PER CARD`, x + 8, y + 41, { size: 8.5, color: open ? PALETTE.goldBright : PALETTE.bone, font: FONT.mono, weight: open ? '700' : '400' });
+  if (combat.echoes > 0) text(ctx, `ECHOED ${combat.echoes}`, x + w - 8, y + 13, { size: 8.5, color: PALETTE.tealBright, align: 'right', font: FONT.mono });
+}
+
 /** Enemy intent chips, drawn above each enemy by the renderer. */
 export function drawIntent(ctx, enemy, combat, x, y) {
   const intent = intentOf(enemy, combat);
@@ -265,10 +293,10 @@ export function drawPlan(ctx, combat, x, y, w) {
 }
 
 /** The combat log, in the left column under the status panel and the chain, clear of the hand. */
-export function drawLog(ctx, lines) {
+export function drawLog(ctx, lines, y0 = 238) {
   const shown = lines.slice(-5);
-  text(ctx, 'LOG', 18, 238, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
-  let y = 254;
+  text(ctx, 'LOG', 18, y0, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
+  let y = y0 + 16;
   for (const line of shown) {
     text(ctx, line.length > 50 ? `${line.slice(0, 49)}\u2026` : line, 18, y, { size: 9, color: PALETTE.boneDim, font: FONT.mono });
     y += 12;

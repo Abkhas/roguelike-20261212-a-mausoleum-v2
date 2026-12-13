@@ -7,7 +7,7 @@ import { RELIC_BY_ID } from './relics.js';
 import { CARD_BY_ID } from './cards.js';
 import { ENEMY_BY_ID } from './enemies.js';
 import { CHAMBERS } from './chambers.js';
-import { drawTopBar, drawCombatHud, drawIntent, drawLog, drawDescentRibbon, drawRelicTray, drawPlan } from './hud.js';
+import { drawTopBar, drawCombatHud, drawIntent, drawLog, drawDescentRibbon, drawRelicTray, drawPlan, drawEchoGate } from './hud.js';
 import { intentOf, cardCost, previewCard } from './combat.js';
 import { mendAmount } from './run.js';
 import { forkPrices, priceLine, incomingLine, spoilLine, rivalGhost } from './racing.js';
@@ -400,7 +400,7 @@ function drawMap(ctx, state) {
   }
 
   // the exact-math ledger: the same identities the end screen proves, under the whole band
-  text(ctx, `LEDGER  ·  GOLD ${run.startGold ?? 0} + ${run.stats.goldEarned} EARNED - ${run.stats.goldSpent} SPENT = ${run.gold}${(run.startGold ?? 0) + run.stats.goldEarned - run.stats.goldSpent === run.gold ? '  BALANCED' : ''}  ·  HP ${run.stats.hpHealed} HEALED - ${run.stats.hpLost} LOST = ${run.hp}  ·  PROOF ${runProof(run)}`, x0 + bandW / 2, bandY + 94, { size: 10, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  text(ctx, `LEDGER  ·  GOLD ${run.startGold ?? 0} + ${run.stats.goldEarned} EARNED - ${run.stats.goldSpent} SPENT = ${run.gold}${(run.startGold ?? 0) + run.stats.goldEarned - run.stats.goldSpent === run.gold ? '  BALANCED' : ''}  ·  HP ${run.stats.hpHealed} HEALED - ${run.stats.hpLost} LOST = ${run.hp}  ·  PROOF ${runProof(run)}`, x0 + bandW / 2, bandY + 94, { size: 11, color: PALETTE.bone, align: 'center', font: FONT.mono });
 }
 
 // ---------------------------------------------------------------- card
@@ -591,28 +591,31 @@ function drawEnemy(ctx, state, enemy, x, y, scale = 1) {
   }
   ctx.restore();
 
-  // name
-  if (!enemy.def.boss) text(ctx, enemy.name, x, y - size - 22, { size: 12, color: enemy.dead ? PALETTE.ash : PALETTE.bone, align: 'center', weight: '600', font: FONT.body });
-  // hp bar
+  // the stack above the body, bottom to top: hp bar, hp count, name, intent chip. The
+  // intent sits above the name instead of on it, so no chip covers an hp bar.
   const w = enemy.def.boss ? 220 : 96;
+  const barY = y - size - 16;
+  // the boss chip also clears the boss title above it
+  if (!enemy.dead) drawIntent(ctx, enemy, combat, x, barY - (enemy.def.boss ? 92 : 56));
+  if (!enemy.def.boss) text(ctx, enemy.name, x, barY - 22, { size: 12, color: enemy.dead ? PALETTE.ash : PALETTE.bone, align: 'center', weight: '600', font: FONT.body });
+  // hp bar
   ctx.fillStyle = PALETTE.stone;
-  ctx.fillRect(x - w / 2, y - size - 16, w, 8);
+  ctx.fillRect(x - w / 2, barY, w, 8);
   ctx.fillStyle = enemy.def.boss ? PALETTE.goldBright : PALETTE.hpBright;
-  ctx.fillRect(x - w / 2, y - size - 16, w * Math.max(0, enemy.hp / enemy.maxHp), 8);
+  ctx.fillRect(x - w / 2, barY, w * Math.max(0, enemy.hp / enemy.maxHp), 8);
   ctx.strokeStyle = enemy.def.boss ? PALETTE.gold : PALETTE.stoneEdge;
-  ctx.strokeRect(x - w / 2 + 0.5, y - size - 15.5, w - 1, 7);
-  text(ctx, `${enemy.hp}/${enemy.maxHp}`, x, y - size - 3, { size: 9, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
+  ctx.strokeRect(x - w / 2 + 0.5, barY + 0.5, w - 1, 7);
+  text(ctx, `${enemy.hp}/${enemy.maxHp}`, x, barY + 13, { size: 9, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
   if (enemy.def.boss) {
     // how big this thing is: its phase, and the exact hp where it turns
     const at = Math.ceil(enemy.maxHp * (enemy.def.phaseTwo.at || 0.5));
-    text(ctx, enemy.phase === 1 ? 'PHASE II' : `PHASE I  ·  II AT ${at}`, x, y + size * 0.8 + 40, { size: 10, color: enemy.phase === 1 ? PALETTE.bloodBright : PALETTE.gold, align: 'center', font: FONT.mono });
+    text(ctx, enemy.phase === 1 ? 'PHASE II' : `PHASE I  ·  II AT ${at}`, x, barY - 12, { size: 10, color: enemy.phase === 1 ? PALETTE.bloodBright : PALETTE.gold, align: 'center', font: FONT.mono });
   }
   if (enemy.block > 0) {
-    text(ctx, `[${enemy.block}]`, x + w / 2 + 10, y - size - 10, { size: 10, color: PALETTE.blockBright, font: FONT.mono });
+    text(ctx, `[${enemy.block}]`, x + w / 2 + 10, barY + 8, { size: 10, color: PALETTE.blockBright, font: FONT.mono });
   }
   if (!enemy.dead) {
     const hovered = state.hover && state.hover.id === 'enemy' && state.hover.slot === enemy.slot;
-    drawIntent(ctx, enemy, combat, x, y - size - 48);
     if (hovered) {
       ctx.strokeStyle = PALETTE.bone;
       ctx.lineWidth = 1.4;
@@ -682,7 +685,7 @@ function drawCombat(ctx, state) {
   }
   // the spec strip: every count read from the data, in the free corner above END TURN
   // (a cover carries the full spec with its codex total in the fork strip instead)
-  if (!state.forkStrip) text(ctx, `THE SPEC  ·  ${CARD_BY_ID.size} CARDS  ·  ${RELIC_BY_ID.size} RELICS  ·  ${ENEMY_BY_ID.size} ENEMIES  ·  ${CHAMBERS.length} CHAMBERS`, FIELD.width - 18, 462, { size: 9, color: PALETTE.ash, align: 'right', font: FONT.mono });
+  if (!state.forkStrip) text(ctx, `THE SPEC  ·  ${CARD_BY_ID.size} CARDS  ·  ${RELIC_BY_ID.size} RELICS  ·  ${ENEMY_BY_ID.size} ENEMIES  ·  ${CHAMBERS.length} CHAMBERS`, FIELD.width - 18, 400, { size: 10, color: PALETTE.boneDim, align: 'right', font: FONT.mono });
 
   // enemies, with their positions kept so the target reticle can find them
   const layout = combat.enemies.length;
@@ -735,9 +738,11 @@ function drawCombat(ctx, state) {
   drawRelicTray(ctx, run, FIELD.width - 168, 300);
 
   drawCombatHud(ctx, combat, run);
-  // the exact plan for the enemies' turn, right under the player panel and clear of the hand
-  drawPlan(ctx, combat, 18, 218, 336);
-  drawLog(ctx, combat.log);
+  // the echo gate under the player panel: the exact meter of when the next card runs twice
+  drawEchoGate(ctx, combat, 18, 186, 220);
+  // the exact plan for the enemies' turn, under the gate and clear of the hand
+  drawPlan(ctx, combat, 18, 246, 320);
+  drawLog(ctx, combat.log, 286);
   if (state.forkStrip) drawForkStrip(ctx, state);
 
   // exact preview of the selected card: the same effects the play will run, on a throwaway copy
@@ -753,7 +758,7 @@ function drawCombat(ctx, state) {
     if (first.energy) parts.push(`${first.energy > 0 ? '+' : ''}${first.energy} ENERGY`);
     if (first.chain) parts.push('CHAIN +1 ENERGY');
     const at = handAt[state.selectedCard];
-    if (at) text(ctx, `EXACT  ${parts.join('  ·  ')}`, at.x, 450, { size: 9, color: PALETTE.tealBright, align: 'center', font: FONT.mono, maxWidth: 300 });
+    if (at) text(ctx, `EXACT  ${parts.join('  ·  ')}${first.echo ? '  ·  ECHO ×2' : ''}`, at.x, 450, { size: 11, color: PALETTE.tealBright, align: 'center', font: FONT.mono, weight: '700', maxWidth: 360 });
     combat.enemies.forEach((enemy, index) => {
       const pos = positions[index];
       if (!pos || enemy.dead) return;
@@ -1024,7 +1029,7 @@ function drawVictory(ctx, state) {
   text(ctx, `GOLD ${startGold} + ${run.stats.goldEarned} EARNED - ${run.stats.goldSpent} SPENT = ${run.gold}${balances ? '  BALANCED' : ''}`, cx, 392, { size: 11, color: PALETTE.goldBright, align: 'center', font: FONT.mono });
   const netHp = run.stats.hpHealed - run.stats.hpLost;
   text(ctx, `HP ${run.stats.hpHealed} HEALED - ${run.stats.hpLost} LOST = ${netHp >= 0 ? '+' : ''}${netHp} NET  ·  ${run.hp}/${run.maxHp} LEFT`, cx, 408, { size: 11, color: PALETTE.boneDim, align: 'center', font: FONT.mono });
-  text(ctx, `PROOF ${runProof(run)}`, cx, 426, { size: 10, color: PALETTE.goldBright, align: 'center', font: FONT.mono });
+  text(ctx, `PROOF ${runProof(run)}`, cx, 426, { size: 13, color: PALETTE.goldBright, align: 'center', font: FONT.mono, weight: '700' });
   button(ctx, state, 'again', 'DESCEND AGAIN', cx - 140, 440, 280, 50, { color: PALETTE.gold });
   button(ctx, state, 'title', 'TITLE', cx - 70, 490, 140, 40, { color: PALETTE.boneDim });
 }
